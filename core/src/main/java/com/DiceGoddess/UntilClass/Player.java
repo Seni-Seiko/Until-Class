@@ -8,6 +8,8 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 
+
+
 public class Player implements Collidable{
 
     private float x;
@@ -19,6 +21,16 @@ public class Player implements Collidable{
     private float height = 32;
 
     private Hitbox hitbox;
+
+
+    public float getCoreX() {
+        return getX() + 16f;
+    }
+
+    public float getCoreY() {
+        return getY() + 16f;
+    }
+
 
 
     public Player(float x, float y, float speed) {

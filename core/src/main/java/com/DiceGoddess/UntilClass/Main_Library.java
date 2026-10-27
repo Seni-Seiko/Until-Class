@@ -1,8 +1,10 @@
+
 package com.DiceGoddess.UntilClass;
 
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.graphics.OrthographicCamera;
@@ -11,6 +13,7 @@ import com.DiceGoddess.UntilClass.world.WorldChunk;
 
 public class Main_Library extends ApplicationAdapter {
 
+    private boolean debugMode = false;
     private ShapeRenderer shape;
     private Player player;
     private TestWall wall;
@@ -21,16 +24,11 @@ public class Main_Library extends ApplicationAdapter {
 
     @Override
     public void create() {
-
-
         shape = new ShapeRenderer();
 
-        // Create player
-        // X position = 100
-        // Y position = 100
-        // Speed = 200 pixels per second
         player = new Player(100, 100, 200);
         world = new World();
+
         wall = new TestWall(
             300,
             200,
@@ -62,24 +60,20 @@ public class Main_Library extends ApplicationAdapter {
 
     @Override
     public void render() {
-
-
-
-        // Amount of real time that passed since the previous frame
         float delta = Gdx.graphics.getDeltaTime();
 
-        // Clear the screen
+        if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.F3)) {
+            debugMode = !debugMode;
+        }
+
         ScreenUtils.clear(0.1f, 0.1f, 0.1f, 1);
 
-        // Update player
         player.update(delta, wall);
 
         world.update(
             player.getX(),
             player.getY()
         );
-
-        System.out.println(world.getActiveChunks().size());
 
         camera.position.set(
             player.getX(),
@@ -110,38 +104,59 @@ public class Main_Library extends ApplicationAdapter {
 
         shape.setProjectionMatrix(camera.combined);
 
-        // Start drawing
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(
+            GL20.GL_SRC_ALPHA,
+            GL20.GL_ONE_MINUS_SRC_ALPHA
+        );
+
         shape.begin(ShapeRenderer.ShapeType.Filled);
 
-        // Player color
+        world.draw(shape);
+
         shape.setColor(Color.BLUE);
-
-        // Draw player
         player.draw(shape);
-
-        shape.setColor(Color.GRAY);
 
         shape.setColor(Color.GRAY);
         wall.draw(shape);
 
-
-
-
-
-        // Stop drawing
-        shape.end();
-
-        shape.begin(ShapeRenderer.ShapeType.Line);
-
-        world.draw(shape);
+        if (debugMode) {
+            shape.setColor(new Color(6f, 6f, 6f, 0.67f));
+            shape.circle(
+                player.getCoreX(),
+                player.getCoreY(),
+                2f
+            );
+        }
 
         shape.end();
 
+
+        if (debugMode) {
+            shape.begin(ShapeRenderer.ShapeType.Line);
+
+            Gdx.gl.glEnable(GL20.GL_BLEND);
+            Gdx.gl.glBlendFunc(
+                GL20.GL_SRC_ALPHA,
+                GL20.GL_ONE_MINUS_SRC_ALPHA
+            );
+
+            world.drawGrid(shape);
+
+            world.drawPlayerTile(
+                shape,
+                player.getCoreX(),
+                player.getCoreY()
+            );
+
+            shape.end();
+
+            Gdx.gl.glDisable(GL20.GL_BLEND);
+        }
+
+
+        Gdx.gl.glDisable(GL20.GL_BLEND);
     }
-
-
-
-
 
     @Override
     public void dispose() {
