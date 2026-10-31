@@ -4,6 +4,9 @@ import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.maps.tiled.TiledMap;
+import com.badlogic.gdx.maps.tiled.TmxMapLoader;
+import com.badlogic.gdx.maps.tiled.renderers.OrthogonalTiledMapRenderer;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.DiceGoddess.UntilClass.world.World;
@@ -18,6 +21,14 @@ public class Main_Library extends ApplicationAdapter {
     private World world;
     private int lastChunkX;
     private int lastChunkY;
+
+
+    //Aya map test ni
+    private TiledMap map;
+    private OrthogonalTiledMapRenderer mapRenderer;
+    private OrthographicCamera mapCamera;
+
+
 
     @Override
     public void create() {
@@ -58,6 +69,14 @@ public class Main_Library extends ApplicationAdapter {
         lastChunkY = startingChunk.getChunkY();
 
         camera.update();
+
+
+        //Aya map test ni
+        map = new TmxMapLoader().load("maps/home.tmx");
+        mapRenderer = new OrthogonalTiledMapRenderer(map);
+        mapCamera = new OrthographicCamera();
+        mapCamera.setToOrtho(false, 1280, 768);
+
     }
 
     @Override
@@ -137,6 +156,12 @@ public class Main_Library extends ApplicationAdapter {
 
         shape.end();
 
+
+
+        //Aya
+        mapCamera.update();
+        mapRenderer.setView(mapCamera);
+        mapRenderer.render();
     }
 
 
@@ -146,5 +171,10 @@ public class Main_Library extends ApplicationAdapter {
     @Override
     public void dispose() {
         shape.dispose();
+
+
+        //Aya
+        map.dispose();
+        mapRenderer.dispose();
     }
 }
