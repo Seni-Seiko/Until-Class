@@ -34,13 +34,28 @@ public class Main_Library extends ApplicationAdapter {
     public void create() {
 
 
+
         shape = new ShapeRenderer();
 
         // Create player
         // X position = 100
         // Y position = 100
         // Speed = 200 pixels per second
-        player = new Player(100, 100, 200);
+        //Aya: load map first so we can read the spawn point
+        map = new TmxMapLoader().load("maps/home.tmx");
+        mapRenderer = new OrthogonalTiledMapRenderer(map, 2f);
+        mapCamera = new OrthographicCamera();
+        mapCamera.setToOrtho(false, 1280, 768);
+
+        com.badlogic.gdx.maps.MapObject spawn =
+            map.getLayers().get("objects").getObjects().get("player_spawn");
+        float spawnX = spawn.getProperties().get("x", Float.class) * 2f;
+        float spawnY = spawn.getProperties().get("y", Float.class) * 2f;
+        System.out.println("spawn: " + spawnX + ", " + spawnY);
+
+        player = new Player(spawnX, spawnY, 200);
+
+
         world = new World();
         wall = new TestWall(
             300,
@@ -71,12 +86,17 @@ public class Main_Library extends ApplicationAdapter {
         camera.update();
 
 
-        //Aya map test ni
-        map = new TmxMapLoader().load("maps/home.tmx");
-        mapRenderer = new OrthogonalTiledMapRenderer(map);
-        mapCamera = new OrthographicCamera();
-        mapCamera.setToOrtho(false, 1280, 768);
 
+
+
+
+        System.out.println("layers: " + map.getLayers().getCount());
+        for (com.badlogic.gdx.maps.MapLayer l : map.getLayers()) {
+            System.out.println(l.getName() + " visible=" + l.isVisible());
+        }
+        System.out.println("map tiles: "
+            + map.getProperties().get("width", Integer.class) + " x "
+            + map.getProperties().get("height", Integer.class));
     }
 
     @Override
@@ -107,6 +127,14 @@ public class Main_Library extends ApplicationAdapter {
         );
 
         camera.update();
+
+
+        //Aya
+
+        //Aya
+        mapRenderer.setView(camera);
+        mapRenderer.render();
+
 
         WorldChunk currentChunk = world.getChunkAt(
             player.getX(),
@@ -158,10 +186,7 @@ public class Main_Library extends ApplicationAdapter {
 
 
 
-        //Aya
-        mapCamera.update();
-        mapRenderer.setView(mapCamera);
-        mapRenderer.render();
+
     }
 
 
