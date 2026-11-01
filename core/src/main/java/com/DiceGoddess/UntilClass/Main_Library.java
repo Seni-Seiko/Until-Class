@@ -10,24 +10,36 @@ import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.DiceGoddess.UntilClass.world.World;
 import com.DiceGoddess.UntilClass.world.WorldChunk;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 
 public class Main_Library extends ApplicationAdapter {
 
     private boolean debugMode = false;
     private ShapeRenderer shape;
     private Player player;
+    private SpriteBatch batch;
     private TestWall wall;
     private OrthographicCamera camera;
     private World world;
     private int lastChunkX;
     private int lastChunkY;
+    private TimeManager timeManager;
+    private int lastLoggedMinute = -1;
+    private float timeMultiplier = 30f;
+    private int displayInterval = 10;
+    private BitmapFont debugFont;
 
     @Override
     public void create() {
         shape = new ShapeRenderer();
+        debugFont = new BitmapFont();
+        batch = new SpriteBatch();
 
-        player = new Player(100, 100, 200);
+        player = new Player(100, 100, 240);
         world = new World();
+
+        timeManager = new TimeManager(360, 450, timeMultiplier);
 
         wall = new TestWall(
             300,
@@ -58,9 +70,49 @@ public class Main_Library extends ApplicationAdapter {
         camera.update();
     }
 
+    private void drawDebugInfo() {
+        float coreX = player.getCoreX();
+        float coreY = player.getCoreY();
+
+        int tileX = (int) Math.floor(coreX / WorldChunk.TILE_SIZE);
+        int tileY = (int) Math.floor(coreY / WorldChunk.TILE_SIZE);
+
+        WorldChunk chunk = world.getChunkAt(coreX, coreY);
+
+        batch.getProjectionMatrix().setToOrtho2D(
+            0,
+            0,
+            Gdx.graphics.getWidth(),
+            Gdx.graphics.getHeight()
+        );
+
+        batch.begin();
+
+        debugFont.draw(batch, "Player: " + (int) coreX + ", " + (int) coreY, 20, Gdx.graphics.getHeight() - 20);
+        debugFont.draw(batch, "Tile: " + tileX + ", " + tileY, 20, Gdx.graphics.getHeight() - 45);
+        debugFont.draw(batch, "Chunk: " + chunk.getChunkX() + ", " + chunk.getChunkY(), 20, Gdx.graphics.getHeight() - 70);
+
+        batch.end();
+    }
+
     @Override
     public void render() {
         float delta = Gdx.graphics.getDeltaTime();
+
+        timeManager.update(delta);
+
+        int currentMinute = (int) timeManager.getCurrentTime();
+        int displayedTime = (currentMinute / displayInterval) * displayInterval;
+
+        if (displayedTime != lastLoggedMinute) {
+            lastLoggedMinute = displayedTime;
+
+            System.out.printf(
+                "Time: %02d:%02d%n",
+                displayedTime / 60,
+                displayedTime % 60
+            );
+        }
 
         if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.F3)) {
             debugMode = !debugMode;
@@ -68,7 +120,7 @@ public class Main_Library extends ApplicationAdapter {
 
         ScreenUtils.clear(0.1f, 0.1f, 0.1f, 1);
 
-        player.update(delta, wall);
+        player.update(delta, wall, world.getBuildings());
 
         world.update(
             player.getX(),
@@ -156,10 +208,17 @@ public class Main_Library extends ApplicationAdapter {
 
 
         Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        if (debugMode) {
+            drawDebugInfo();
+        }
     }
 
     @Override
     public void dispose() {
+
         shape.dispose();
+        batch.dispose();
+        debugFont.dispose();
     }
 }
