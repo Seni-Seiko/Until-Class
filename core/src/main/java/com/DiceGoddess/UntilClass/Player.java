@@ -7,6 +7,8 @@ import com.DiceGoddess.UntilClass.collision.Hitbox;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import java.util.ArrayList;
+import com.DiceGoddess.UntilClass.world.Building;
 
 
 
@@ -50,55 +52,58 @@ public class Player implements Collidable{
 
 
 
-        public void update(float delta, TestWall wall) {
+    public void update(float delta, TestWall wall, ArrayList<Building> buildings) {
+        float moveX = 0;
+        float moveY = 0;
 
-            float moveX = 0;
-            float moveY = 0;
+        if (Gdx.input.isKeyPressed(Input.Keys.W)) moveY += 1;
+        if (Gdx.input.isKeyPressed(Input.Keys.S)) moveY -= 1;
+        if (Gdx.input.isKeyPressed(Input.Keys.A)) moveX -= 1;
+        if (Gdx.input.isKeyPressed(Input.Keys.D)) moveX += 1;
 
-            if (Gdx.input.isKeyPressed(Input.Keys.W)) {
-                moveY += 1;
+        if (moveX != 0 || moveY != 0) {
+            float length = (float) Math.sqrt(moveX * moveX + moveY * moveY);
+
+            moveX /= length;
+            moveY /= length;
+
+            float currentSpeed = speed;
+
+            if (Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT) ||
+                Gdx.input.isKeyPressed(Input.Keys.SHIFT_RIGHT)) {
+                currentSpeed *= 1.5f;
             }
 
-            if (Gdx.input.isKeyPressed(Input.Keys.S)) {
-                moveY -= 1;
+            float movementX = moveX * currentSpeed * delta;
+            float movementY = moveY * currentSpeed * delta;
+
+            x += movementX;
+
+            if (isColliding(wall, buildings)) {
+                x -= movementX;
             }
 
-            if (Gdx.input.isKeyPressed(Input.Keys.A)) {
-                moveX -= 1;
-            }
+            y += movementY;
 
-            if (Gdx.input.isKeyPressed(Input.Keys.D)) {
-                moveX += 1;
-            }
-
-            if (moveX != 0 || moveY != 0) {
-
-                float length = (float) Math.sqrt(
-                    moveX * moveX + moveY * moveY
-                );
-
-                moveX /= length;
-                moveY /= length;
-
-                float movementX = moveX * speed * delta;
-                float movementY = moveY * speed * delta;
-
-                float newX = x + movementX;
-                float newY = y + movementY;
-
-                x = newX;
-
-                if (CollisionSystem.overlaps(this, wall)) {
-                    x -= movementX;
-                }
-
-                y = newY;
-
-                if (CollisionSystem.overlaps(this, wall)) {
-                    y -= movementY;
-                }
+            if (isColliding(wall, buildings)) {
+                y -= movementY;
             }
         }
+    }
+
+    private boolean isColliding(TestWall wall, ArrayList<Building> buildings) {
+        if (CollisionSystem.overlaps(this, wall)) {
+            return true;
+        }
+
+        for (Building building : buildings) {
+            if (CollisionSystem.overlaps(this, building)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
 
     public void draw(ShapeRenderer shape) {

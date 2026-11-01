@@ -3,143 +3,140 @@ package com.DiceGoddess.UntilClass;
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
-import com.badlogic.gdx.maps.tiled.TiledMap;
-import com.badlogic.gdx.maps.tiled.TmxMapLoader;
-import com.badlogic.gdx.maps.tiled.renderers.OrthogonalTiledMapRenderer;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.DiceGoddess.UntilClass.world.World;
 import com.DiceGoddess.UntilClass.world.WorldChunk;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.DiceGoddess.UntilClass.world.Building;
+// Aya: map imports
+import com.badlogic.gdx.maps.MapObject;
+import java.util.ArrayList;
+import com.badlogic.gdx.maps.tiled.TiledMap;
+import com.badlogic.gdx.maps.tiled.TmxMapLoader;
+import com.badlogic.gdx.maps.tiled.renderers.OrthogonalTiledMapRenderer;
+
 
 public class Main_Library extends ApplicationAdapter {
 
+    private boolean debugMode = false;
     private ShapeRenderer shape;
     private Player player;
+    private SpriteBatch batch;
     private TestWall wall;
+    private ArrayList<Building> buildings = new ArrayList<>();
     private OrthographicCamera camera;
     private World world;
     private int lastChunkX;
     private int lastChunkY;
+    private TimeManager timeManager;
+    private int lastLoggedMinute = -1;
+    private float timeMultiplier = 30f;
+    private int displayInterval = 10;
+    private BitmapFont debugFont;
 
-
-    //Aya map test ni
+    // Aya: map
     private TiledMap map;
     private OrthogonalTiledMapRenderer mapRenderer;
-    private OrthographicCamera mapCamera;
-
-
 
     @Override
     public void create() {
-
-
-
         shape = new ShapeRenderer();
+        debugFont = new BitmapFont();
+        batch = new SpriteBatch();
 
-        // Create player
-        // X position = 100
-        // Y position = 100
-        // Speed = 200 pixels per second
-        //Aya: load map first so we can read the spawn point
+        // Aya: load map first so we can read the spawn point
         map = new TmxMapLoader().load("maps/home.tmx");
         mapRenderer = new OrthogonalTiledMapRenderer(map, 2f);
-        mapCamera = new OrthographicCamera();
-        mapCamera.setToOrtho(false, 1280, 768);
 
-        com.badlogic.gdx.maps.MapObject spawn =
-            map.getLayers().get("objects").getObjects().get("player_spawn");
+        MapObject spawn = map.getLayers().get("objects").getObjects().get("player_spawn");
         float spawnX = spawn.getProperties().get("x", Float.class) * 2f;
         float spawnY = spawn.getProperties().get("y", Float.class) * 2f;
         System.out.println("spawn: " + spawnX + ", " + spawnY);
 
-        player = new Player(spawnX, spawnY, 200);
-
+        player = new Player(spawnX, spawnY, 240);
 
         world = new World();
-        wall = new TestWall(
-            300,
-            200,
-            100,
-            100
-        );
+
+        timeManager = new TimeManager(360, 450, timeMultiplier);
+
+        wall = new TestWall(300, 200, 100, 100);
 
         camera = new OrthographicCamera(
             Gdx.graphics.getWidth(),
             Gdx.graphics.getHeight()
         );
 
-        camera.position.set(
-            player.getX(),
-            player.getY(),
-            0
-        );
+        camera.position.set(player.getX(), player.getY(), 0);
 
-        WorldChunk startingChunk = world.getChunkAt(
-            player.getX(),
-            player.getY()
-        );
-
+        WorldChunk startingChunk = world.getChunkAt(player.getX(), player.getY());
         lastChunkX = startingChunk.getChunkX();
         lastChunkY = startingChunk.getChunkY();
 
         camera.update();
+    }
 
+    private void drawDebugInfo() {
+        float coreX = player.getCoreX();
+        float coreY = player.getCoreY();
 
+        int tileX = (int) Math.floor(coreX / WorldChunk.TILE_SIZE);
+        int tileY = (int) Math.floor(coreY / WorldChunk.TILE_SIZE);
 
+        WorldChunk chunk = world.getChunkAt(coreX, coreY);
 
+        batch.getProjectionMatrix().setToOrtho2D(
+            0, 0,
+            Gdx.graphics.getWidth(),
+            Gdx.graphics.getHeight()
+        );
 
+        batch.begin();
 
-        System.out.println("layers: " + map.getLayers().getCount());
-        for (com.badlogic.gdx.maps.MapLayer l : map.getLayers()) {
-            System.out.println(l.getName() + " visible=" + l.isVisible());
-        }
-        System.out.println("map tiles: "
-            + map.getProperties().get("width", Integer.class) + " x "
-            + map.getProperties().get("height", Integer.class));
+        debugFont.draw(batch, "Player: " + (int) coreX + ", " + (int) coreY, 20, Gdx.graphics.getHeight() - 20);
+        debugFont.draw(batch, "Tile: " + tileX + ", " + tileY, 20, Gdx.graphics.getHeight() - 45);
+        debugFont.draw(batch, "Chunk: " + chunk.getChunkX() + ", " + chunk.getChunkY(), 20, Gdx.graphics.getHeight() - 70);
+
+        batch.end();
     }
 
     @Override
     public void render() {
-
-
-
-        // Amount of real time that passed since the previous frame
         float delta = Gdx.graphics.getDeltaTime();
 
-        // Clear the screen
+        timeManager.update(delta);
+
+        int currentMinute = (int) timeManager.getCurrentTime();
+        int displayedTime = (currentMinute / displayInterval) * displayInterval;
+
+        if (displayedTime != lastLoggedMinute) {
+            lastLoggedMinute = displayedTime;
+            System.out.printf("Time: %02d:%02d%n", displayedTime / 60, displayedTime % 60);
+        }
+
+        if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.F3)) {
+            debugMode = !debugMode;
+        }
+
         ScreenUtils.clear(0.1f, 0.1f, 0.1f, 1);
 
-        // Update player
-        player.update(delta, wall);
+        player.update(delta, wall, world.getBuildings());
 
-        world.update(
-            player.getX(),
-            player.getY()
-        );
+        world.update(player.getX(), player.getY());
 
-        System.out.println(world.getActiveChunks().size());
+        // System.out.println(world.getActiveChunks().size());
 
-        camera.position.set(
-            player.getX(),
-            player.getY(),
-            0
-        );
-
+        camera.position.set(player.getX(), player.getY(), 0);
         camera.update();
 
-
-        //Aya
-
-        //Aya
+        // Aya: draw the map first, with the player camera
         mapRenderer.setView(camera);
         mapRenderer.render();
 
-
-        WorldChunk currentChunk = world.getChunkAt(
-            player.getX(),
-            player.getY()
-        );
+        WorldChunk currentChunk = world.getChunkAt(player.getX(), player.getY());
 
         if (currentChunk.getChunkX() != lastChunkX ||
             currentChunk.getChunkY() != lastChunkY) {
@@ -147,58 +144,50 @@ public class Main_Library extends ApplicationAdapter {
             lastChunkX = currentChunk.getChunkX();
             lastChunkY = currentChunk.getChunkY();
 
-            System.out.println(
-                "Chunk: " +
-                    lastChunkX +
-                    ", " +
-                    lastChunkY
-            );
+            System.out.println("Chunk: " + lastChunkX + ", " + lastChunkY);
         }
 
         shape.setProjectionMatrix(camera.combined);
 
-        // Start drawing
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+
         shape.begin(ShapeRenderer.ShapeType.Filled);
 
-        // Player color
+        // Aya: his filled tiles would cover the Tiled map, so it's off for now
+        // world.draw(shape);
+
         shape.setColor(Color.BLUE);
-
-        // Draw player
         player.draw(shape);
-
-        shape.setColor(Color.GRAY);
 
         shape.setColor(Color.GRAY);
         wall.draw(shape);
 
-
-
-
-
-        // Stop drawing
-        shape.end();
-
-        shape.begin(ShapeRenderer.ShapeType.Line);
-
-        world.draw(shape);
+        if (debugMode) {
+            shape.setColor(new Color(6f, 6f, 6f, 0.67f));
+            shape.circle(player.getCoreX(), player.getCoreY(), 2f);
+        }
 
         shape.end();
 
+        if (debugMode) {
+            shape.begin(ShapeRenderer.ShapeType.Line);
 
+            world.drawGrid(shape);
+            world.drawPlayerTile(shape, player.getCoreX(), player.getCoreY());
 
+            shape.end();
+        }
 
+        Gdx.gl.glDisable(GL20.GL_BLEND);
     }
-
-
-
-
 
     @Override
     public void dispose() {
         shape.dispose();
-
-
-        //Aya
+        batch.dispose();
+        debugFont.dispose();
+        // Aya
         map.dispose();
         mapRenderer.dispose();
     }
