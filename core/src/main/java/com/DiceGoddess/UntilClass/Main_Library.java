@@ -12,6 +12,9 @@ import com.DiceGoddess.UntilClass.world.World;
 import com.DiceGoddess.UntilClass.world.WorldChunk;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.maps.tiled.TiledMap;
+import com.badlogic.gdx.maps.tiled.TmxMapLoader;
+import com.badlogic.gdx.maps.tiled.renderers.OrthogonalTiledMapRenderer;
 
 public class Main_Library extends ApplicationAdapter {
 
@@ -29,6 +32,8 @@ public class Main_Library extends ApplicationAdapter {
     private float timeMultiplier = 30f;
     private int displayInterval = 10;
     private BitmapFont debugFont;
+    private TiledMap tiledMap;
+    private OrthogonalTiledMapRenderer mapRenderer;
 
     @Override
     public void create() {
@@ -38,6 +43,9 @@ public class Main_Library extends ApplicationAdapter {
 
         player = new Player(100, 100, 240);
         world = new World();
+
+        tiledMap = new TmxMapLoader().load("maps/home.tmx");
+        mapRenderer = new OrthogonalTiledMapRenderer(tiledMap, 2f);
 
         timeManager = new TimeManager(360, 450, timeMultiplier);
 
@@ -135,6 +143,9 @@ public class Main_Library extends ApplicationAdapter {
 
         camera.update();
 
+        mapRenderer.setView(camera);
+        mapRenderer.render();
+
         WorldChunk currentChunk = world.getChunkAt(
             player.getX(),
             player.getY()
@@ -164,7 +175,7 @@ public class Main_Library extends ApplicationAdapter {
 
         shape.begin(ShapeRenderer.ShapeType.Filled);
 
-        world.draw(shape);
+        // world.draw(shape);
 
         shape.setColor(Color.BLUE);
         player.draw(shape);
@@ -220,5 +231,7 @@ public class Main_Library extends ApplicationAdapter {
         shape.dispose();
         batch.dispose();
         debugFont.dispose();
+        tiledMap.dispose();
+        mapRenderer.dispose();
     }
 }
