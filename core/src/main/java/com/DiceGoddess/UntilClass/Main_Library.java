@@ -12,11 +12,14 @@ import com.DiceGoddess.UntilClass.world.WorldChunk;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 
-//Aya
+//yaaa
 import com.badlogic.gdx.maps.MapObject;
 import com.badlogic.gdx.maps.tiled.TiledMap;
 import com.badlogic.gdx.maps.tiled.TmxMapLoader;
 import com.badlogic.gdx.maps.tiled.renderers.OrthogonalTiledMapRenderer;
+import java.util.ArrayList;
+import com.badlogic.gdx.maps.objects.RectangleMapObject;
+import com.badlogic.gdx.math.Rectangle;
 
 public class Main_Library extends ApplicationAdapter {
 
@@ -38,6 +41,7 @@ public class Main_Library extends ApplicationAdapter {
     //Aya
     private TiledMap map;
     private OrthogonalTiledMapRenderer mapRenderer;
+    private ArrayList<TestWall> solids = new ArrayList<>();
 
     @Override
     public void create() {
@@ -52,6 +56,16 @@ public class Main_Library extends ApplicationAdapter {
         float spawnX = spawn.getProperties().get("x", Float.class) * 2f;
         float spawnY = spawn.getProperties().get("y", Float.class) * 2f;
         player = new Player(spawnX, spawnY, 240);
+
+
+
+        //this is for loading collision rectangles From Tiled
+        for (MapObject obj : map.getLayers().get("Collision").getObjects()) {
+            if (obj instanceof RectangleMapObject) {
+                Rectangle r = ((RectangleMapObject) obj).getRectangle();
+                solids.add(new TestWall(r.x * 2f, r.y * 2f, r.width * 2f, r.height * 2f));
+            }
+        }
 
         world = new World();
 
@@ -136,7 +150,7 @@ public class Main_Library extends ApplicationAdapter {
 
         ScreenUtils.clear(0.1f, 0.1f, 0.1f, 1);
 
-        player.update(delta, wall, world.getBuildings());
+        player.update(delta, wall, world.getBuildings(), solids);
 
         world.update(
             player.getX(),

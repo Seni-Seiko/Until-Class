@@ -52,7 +52,7 @@ public class Player implements Collidable{
 
 
 
-    public void update(float delta, TestWall wall, ArrayList<Building> buildings) {
+    public void update(float delta, TestWall wall, ArrayList<Building> buildings, ArrayList<TestWall> solids) {
         float moveX = 0;
         float moveY = 0;
 
@@ -79,25 +79,31 @@ public class Player implements Collidable{
 
             x += movementX;
 
-            if (isColliding(wall, buildings)) {
+            if (isColliding(wall, buildings, solids)) {
                 x -= movementX;
             }
 
             y += movementY;
 
-            if (isColliding(wall, buildings)) {
+            if (isColliding(wall, buildings, solids)) {
                 y -= movementY;
             }
         }
     }
-
-    private boolean isColliding(TestWall wall, ArrayList<Building> buildings) {
+    private boolean isColliding(TestWall wall, ArrayList<Building> buildings, ArrayList<TestWall> solids) {
         if (CollisionSystem.overlaps(this, wall)) {
             return true;
         }
 
         for (Building building : buildings) {
             if (CollisionSystem.overlaps(this, building)) {
+                return true;
+            }
+        }
+
+        //Aya: Tiled collision rectangles
+        for (TestWall s : solids) {
+            if (CollisionSystem.overlaps(this, s)) {
                 return true;
             }
         }
