@@ -21,6 +21,12 @@ import java.util.ArrayList;
 import com.badlogic.gdx.maps.objects.RectangleMapObject;
 import com.badlogic.gdx.math.Rectangle;
 
+
+//for sprite
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.Animation;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
+
 public class Main_Library extends ApplicationAdapter {
 
     private boolean debugMode = false;
@@ -42,6 +48,12 @@ public class Main_Library extends ApplicationAdapter {
     private TiledMap map;
     private OrthogonalTiledMapRenderer mapRenderer;
     private ArrayList<TestWall> solids = new ArrayList<>();
+    private Animation<TextureRegion> walkFront, walkBack, walkRight;
+    private TextureRegion frontStand, backStand, rightStand;
+    private ArrayList<Texture> spriteTextures = new ArrayList<>();
+    private float stateTime = 0f;
+    private int facingX = 0;
+    private int facingY = -1;
 
     @Override
     public void create() {
@@ -97,8 +109,31 @@ public class Main_Library extends ApplicationAdapter {
         lastChunkX = startingChunk.getChunkX();
         lastChunkY = startingChunk.getChunkY();
 
+
+
+        //for sprite
+        frontStand = loadFrame("frontstand");
+        backStand  = loadFrame("backstand");
+        rightStand = loadFrame("right2");
+
+        walkFront = new Animation<>(0.15f, loadFrame("front1"), frontStand, loadFrame("front2"), frontStand);
+        walkBack  = new Animation<>(0.15f, loadFrame("back1"), backStand, loadFrame("back2"), backStand);
+        walkRight = new Animation<>(0.15f, loadFrame("right1"), loadFrame("right2"), loadFrame("right3"), rightStand);
+
+
+
         camera.update();
     }
+
+
+    private TextureRegion loadFrame(String name) {
+        Texture t = new Texture("sprites/" + name + ".png");
+        t.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        spriteTextures.add(t);
+        return new TextureRegion(t);
+    }
+
+
 
     private void drawDebugInfo() {
         float coreX = player.getCoreX();
@@ -200,8 +235,7 @@ public class Main_Library extends ApplicationAdapter {
 
         //world.draw(shape);   //Aya: covers the Tiled map
 
-        shape.setColor(Color.BLUE);
-        player.draw(shape);
+
 
         shape.setColor(Color.GRAY);
         wall.draw(shape);
@@ -216,6 +250,37 @@ public class Main_Library extends ApplicationAdapter {
         }
 
         shape.end();
+
+        //for sprite
+        int dx = 0, dy = 0;
+        if (Gdx.input.isKeyPressed(com.badlogic.gdx.Input.Keys.A)) dx -= 1;
+        if (Gdx.input.isKeyPressed(com.badlogic.gdx.Input.Keys.D)) dx += 1;
+        if (Gdx.input.isKeyPressed(com.badlogic.gdx.Input.Keys.W)) dy += 1;
+        if (Gdx.input.isKeyPressed(com.badlogic.gdx.Input.Keys.S)) dy -= 1;
+
+        boolean moving = (dx != 0 || dy != 0);
+        if (moving) {
+            stateTime += delta;
+            facingX = dx;
+            facingY = dy;
+        }
+
+        TextureRegion frame;
+        boolean flip = false;
+
+        if (facingX != 0) {
+            frame = moving ? walkRight.getKeyFrame(stateTime, true) : rightStand;
+            flip = facingX < 0;
+        } else if (facingY > 0) {
+            frame = moving ? walkBack.getKeyFrame(stateTime, true) : backStand;
+        } else {
+            frame = moving ? walkFront.getKeyFrame(stateTime, true) : frontStand;
+        }
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        batch.draw(frame, player.getX() + (flip ? 32 : 0), player.getY(), flip ? -32 : 32, 32);
+        batch.end();
 
 
         if (debugMode) {
@@ -258,5 +323,7 @@ public class Main_Library extends ApplicationAdapter {
         //for tiled
         map.dispose();
         mapRenderer.dispose();
+        //for sprite
+        for (Texture t : spriteTextures) t.dispose();
     }
 }
