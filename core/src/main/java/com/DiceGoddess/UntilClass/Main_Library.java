@@ -11,6 +11,8 @@ import com.DiceGoddess.UntilClass.world.World;
 import com.DiceGoddess.UntilClass.world.WorldChunk;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.utils.viewport.Viewport;
+import com.badlogic.gdx.utils.viewport.ExtendViewport;
 
 //yaaa
 import com.badlogic.gdx.maps.MapObject;
@@ -43,6 +45,10 @@ public class Main_Library extends ApplicationAdapter {
     private float timeMultiplier = 30f;
     private int displayInterval = 10;
     private BitmapFont debugFont;
+    private static final float VIRTUAL_WIDTH = 1280f;
+    private static final float VIRTUAL_HEIGHT = 720f;
+    private Viewport viewport;
+    private OrthographicCamera minimapCamera;
 
     //Aya
     private TiledMap map;
@@ -81,6 +87,8 @@ public class Main_Library extends ApplicationAdapter {
 
         world = new World();
 
+
+
         timeManager = new TimeManager(360, 450, timeMultiplier);
 
         wall = new TestWall(
@@ -90,9 +98,17 @@ public class Main_Library extends ApplicationAdapter {
             100
         );
 
+
+
         camera = new OrthographicCamera(
-            Gdx.graphics.getWidth(),
-            Gdx.graphics.getHeight()
+            VIRTUAL_WIDTH,
+            VIRTUAL_HEIGHT
+        );
+
+        viewport = new ExtendViewport(
+            VIRTUAL_WIDTH,
+            VIRTUAL_HEIGHT,
+            camera
         );
 
         camera.position.set(
@@ -100,6 +116,8 @@ public class Main_Library extends ApplicationAdapter {
             player.getY(),
             0
         );
+        minimapCamera = new OrthographicCamera(1280f, 720f);
+        minimapCamera.zoom = 2f;   //sees more of the map
 
         WorldChunk startingChunk = world.getChunkAt(
             player.getX(),
@@ -153,11 +171,18 @@ public class Main_Library extends ApplicationAdapter {
 
         batch.begin();
 
-        debugFont.draw(batch, "Player: " + (int) coreX + ", " + (int) coreY, 20, Gdx.graphics.getHeight() - 20);
-        debugFont.draw(batch, "Tile: " + tileX + ", " + tileY, 20, Gdx.graphics.getHeight() - 45);
-        debugFont.draw(batch, "Chunk: " + chunk.getChunkX() + ", " + chunk.getChunkY(), 20, Gdx.graphics.getHeight() - 70);
+        float debugY = Gdx.graphics.getHeight() / 2f + 80;
+
+        debugFont.draw(batch, "Player: " + (int) coreX + ", " + (int) coreY, 20, debugY);
+        debugFont.draw(batch, "Tile: " + tileX + ", " + tileY, 20, debugY - 25);
+        debugFont.draw(batch, "Chunk: " + chunk.getChunkX() + ", " + chunk.getChunkY(), 20, debugY - 50);
 
         batch.end();
+    }
+
+    @Override
+    public void resize(int width, int height) {
+        viewport.update(width, height, true);
     }
 
     @Override
@@ -165,6 +190,8 @@ public class Main_Library extends ApplicationAdapter {
         float delta = Gdx.graphics.getDeltaTime();
 
         timeManager.update(delta);
+
+
 
         int currentMinute = (int) timeManager.getCurrentTime();
         int displayedTime = (currentMinute / displayInterval) * displayInterval;
@@ -200,7 +227,9 @@ public class Main_Library extends ApplicationAdapter {
 
         camera.update();
 
-        //Aya
+        viewport.apply();
+
+
         mapRenderer.setView(camera);
         mapRenderer.render();
 
@@ -233,8 +262,7 @@ public class Main_Library extends ApplicationAdapter {
 
         shape.begin(ShapeRenderer.ShapeType.Filled);
 
-        //world.draw(shape);   //Aya: covers the Tiled map
-
+       // world.draw(shape);
 
 
         shape.setColor(Color.GRAY);
@@ -279,7 +307,7 @@ public class Main_Library extends ApplicationAdapter {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        batch.draw(frame, player.getX() + (flip ? 32 : 0), player.getY(), flip ? -32 : 32, 32);
+        batch.draw(frame, player.getX() - 16 + (flip ? 64 : 0), player.getY() - 16, flip ? -64 : 64, 64);
         batch.end();
 
 
@@ -306,11 +334,95 @@ public class Main_Library extends ApplicationAdapter {
         }
 
 
-        Gdx.gl.glDisable(GL20.GL_BLEND);
+        Gdx.gl.glViewport(
+            0,
+            0,
+            Gdx.graphics.getWidth(),
+            Gdx.graphics.getHeight()
+        );
+        drawMinimap();
 
         if (debugMode) {
             drawDebugInfo();
         }
+
+        StaminaBar.draw(shape, player);
+    }
+
+    private void drawMinimap() {
+        float width = 220f;
+        float height = 124f;
+        float x = Gdx.graphics.getWidth() - width - 20f;
+        float y = Gdx.graphics.getHeight() - height - 20f;
+
+        minimapCamera.position.set(
+            player.getX(),
+            player.getY(),
+            0
+        );
+
+        minimapCamera.update();
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(
+            GL20.GL_SRC_ALPHA,
+            GL20.GL_ONE_MINUS_SRC_ALPHA
+        );
+
+        OrthographicCamera screenCamera = new OrthographicCamera(
+            Gdx.graphics.getWidth(),
+            Gdx.graphics.getHeight()
+        );
+        screenCamera.position.set(
+            Gdx.graphics.getWidth() / 2f,
+            Gdx.graphics.getHeight() / 2f,
+            0
+        );
+        screenCamera.update();
+
+        shape.setProjectionMatrix(screenCamera.combined);
+
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        shape.setColor(Color.BLACK);
+        shape.rect(x - 3, y - 3, width + 6, height + 6);
+        shape.end();
+
+        Gdx.gl.glViewport(
+            (int) x,
+            (int) y,
+            (int) width,
+            (int) height
+        );
+
+        mapRenderer.setView(minimapCamera);
+        mapRenderer.render();
+
+        shape.setProjectionMatrix(minimapCamera.combined);
+
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        shape.setColor(Color.YELLOW);
+        shape.circle(
+            player.getCoreX(),
+            player.getCoreY(),
+            24f
+        );
+        shape.end();
+
+        Gdx.gl.glViewport(
+            0,
+            0,
+            Gdx.graphics.getWidth(),
+            Gdx.graphics.getHeight()
+        );
+
+        shape.setProjectionMatrix(screenCamera.combined);
+
+        shape.begin(ShapeRenderer.ShapeType.Line);
+        shape.setColor(Color.WHITE);
+        shape.rect(x - 2, y - 2, width + 4, height + 4);
+        shape.end();
+
+        Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
     @Override

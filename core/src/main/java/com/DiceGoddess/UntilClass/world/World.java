@@ -98,15 +98,13 @@ public class World {
                         WorldChunk.TILE_SIZE,
                         WorldChunk.TILE_SIZE
                     );
-
-                    for (Building building : buildings) {
-                        building.draw(shape);
-                    }
                 }
             }
         }
 
-
+        for (Building building : buildings) {
+            building.draw(shape);
+        }
     }
 
     private Color getTileColor(TileType type) {
