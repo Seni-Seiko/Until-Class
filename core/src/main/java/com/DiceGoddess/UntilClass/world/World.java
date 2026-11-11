@@ -23,10 +23,7 @@ public class World {
             new Color(0.65f, 0.25f, 0.20f, 1f)
         ));
 
-        buildings.add(new Building(
-            450f, -100f, 128f, 128f,
-            new Color(0.35f, 0.40f, 0.55f, 1f)
-        ));
+
     }
 
     public WorldChunk getChunkAt(float x, float y) {

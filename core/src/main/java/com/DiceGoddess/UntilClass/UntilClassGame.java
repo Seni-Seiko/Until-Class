@@ -17,8 +17,13 @@ import com.badlogic.gdx.maps.tiled.TmxMapLoader;
 import com.badlogic.gdx.maps.tiled.renderers.OrthogonalTiledMapRenderer;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.badlogic.gdx.utils.viewport.ExtendViewport;
+import com.DiceGoddess.UntilClass.interaction.InteractionManager;
+import com.DiceGoddess.UntilClass.interaction.TestInteractable;
+import com.DiceGoddess.UntilClass.dialogue.DialogueManager;
+import com.DiceGoddess.UntilClass.interaction.TileTrigger;
+import com.DiceGoddess.UntilClass.interaction.TileTriggerManager;
 
-public class Main_Library extends ApplicationAdapter {
+public class UntilClassGame extends ApplicationAdapter {
 
     private boolean debugMode = false;
     private ShapeRenderer shape;
@@ -40,6 +45,9 @@ public class Main_Library extends ApplicationAdapter {
     private static final float VIRTUAL_HEIGHT = 720f;
     private Viewport viewport;
     private OrthographicCamera minimapCamera;
+    private InteractionManager interactionManager;
+    private DialogueManager dialogueManager;
+    private TileTriggerManager tileTriggerManager;
 
     @Override
     public void create() {
@@ -49,6 +57,38 @@ public class Main_Library extends ApplicationAdapter {
 
         player = new Player(100, 100, 240);
         world = new World();
+
+        dialogueManager = new DialogueManager();
+
+        tileTriggerManager = new TileTriggerManager();
+
+        tileTriggerManager.addTrigger(
+            new TileTrigger(5, 1, true, () -> {
+                dialogueManager.startDialogue(
+                    "Test Event",
+                    "You stepped on a visible trigger tile!"
+                );
+            })
+        );
+
+        tileTriggerManager.addTrigger(
+            new TileTrigger(6, 1, false, () -> {
+                dialogueManager.startDialogue(
+                    "Hidden Event",
+                    "You found an invisible trigger tile!"
+                );
+            })
+        );
+
+        interactionManager = new InteractionManager();
+
+        interactionManager.addInteractable(
+            new TestInteractable(288f, 96f, dialogueManager, true)
+        );
+
+        interactionManager.addInteractable(
+            new TestInteractable(544f, 96f, dialogueManager, false)
+        );
 
         tiledMap = new TmxMapLoader().load("maps/home.tmx");
         mapRenderer = new OrthogonalTiledMapRenderer(tiledMap, 2f);
@@ -152,7 +192,15 @@ public class Main_Library extends ApplicationAdapter {
 
         ScreenUtils.clear(0.1f, 0.1f, 0.1f, 1);
 
-        player.update(delta, wall, world.getBuildings());
+        if (dialogueManager.isActive()) {
+            if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.E)) {
+                dialogueManager.closeDialogue();
+            }
+        } else {
+            player.update(delta, wall, world.getBuildings());
+            interactionManager.update(player);
+            tileTriggerManager.update(player);
+        }
 
         world.update(
             player.getX(),
@@ -218,6 +266,9 @@ public class Main_Library extends ApplicationAdapter {
             );
         }
 
+        tileTriggerManager.draw(shape, debugMode);
+        interactionManager.draw(shape, debugMode);
+
         shape.end();
 
 
@@ -251,6 +302,8 @@ public class Main_Library extends ApplicationAdapter {
             Gdx.graphics.getHeight()
         );
         drawMinimap();
+        drawInteractionPrompt();
+        drawDialogueOverlay();
 
         if (debugMode) {
             drawDebugInfo();
@@ -258,6 +311,81 @@ public class Main_Library extends ApplicationAdapter {
 
         StaminaBar.draw(shape, player);
     }
+
+    private void drawInteractionPrompt() {
+        if (interactionManager.getNearbyInteractable() == null) {
+            return;
+        }
+
+        batch.getProjectionMatrix().setToOrtho2D(
+            0,
+            0,
+            Gdx.graphics.getWidth(),
+            Gdx.graphics.getHeight()
+        );
+
+        batch.begin();
+
+        debugFont.draw(
+            batch,
+            interactionManager.getNearbyInteractable().getInteractionPrompt(),
+            20,
+            80
+        );
+
+        batch.end();
+    }
+
+
+    private void drawDialogueOverlay() {
+        if (!dialogueManager.isActive()) {
+            return;
+        }
+
+        float screenWidth = Gdx.graphics.getWidth();
+        float screenHeight = Gdx.graphics.getHeight();
+
+        shape.setProjectionMatrix(
+            new com.badlogic.gdx.math.Matrix4().setToOrtho2D(
+                0, 0, screenWidth, screenHeight
+            )
+        );
+
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        shape.setColor(0f, 0f, 0f, 0.65f);
+        shape.rect(20, 20, screenWidth - 40, 160);
+        shape.end();
+
+        batch.getProjectionMatrix().setToOrtho2D(
+            0, 0, screenWidth, screenHeight
+        );
+
+        batch.begin();
+
+        debugFont.draw(
+            batch,
+            dialogueManager.getSpeaker(),
+            40,
+            150
+        );
+
+        debugFont.draw(
+            batch,
+            dialogueManager.getText(),
+            40,
+            110
+        );
+
+        debugFont.draw(
+            batch,
+            "Press E to continue",
+            screenWidth - 200,
+            45
+        );
+
+        batch.end();
+    }
+
 
     private void drawMinimap() {
         float width = 220f;
