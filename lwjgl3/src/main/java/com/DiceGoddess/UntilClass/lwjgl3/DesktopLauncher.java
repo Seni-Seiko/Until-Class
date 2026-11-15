@@ -2,17 +2,18 @@ package com.DiceGoddess.UntilClass.lwjgl3;
 
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
-import com.DiceGoddess.UntilClass.Main_Library;
+import com.DiceGoddess.UntilClass.UntilClassGame;
+
 
 /** Launches the desktop (LWJGL3) application. */
-public class        Lwjgl3Launcher {
+public class DesktopLauncher {
     public static void main(String[] args) {
         if (StartupHelper.startNewJvmIfRequired()) return; // This handles macOS support and helps on Windows.
         createApplication();
     }
 
     private static Lwjgl3Application createApplication() {
-        return new Lwjgl3Application(new Main_Library(), getDefaultConfiguration());
+        return new Lwjgl3Application(new UntilClassGame(), getDefaultConfiguration());
     }
 
     private static Lwjgl3ApplicationConfiguration getDefaultConfiguration() {
