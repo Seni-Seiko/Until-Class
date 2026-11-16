@@ -13,6 +13,10 @@ import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.badlogic.gdx.utils.viewport.ExtendViewport;
+import com.badlogic.gdx.maps.MapLayer;
+import com.badlogic.gdx.maps.MapObject;
+import com.badlogic.gdx.maps.objects.RectangleMapObject;
+import com.badlogic.gdx.math.Rectangle;
 
 //yaaa
 import com.badlogic.gdx.maps.MapObject;
@@ -87,10 +91,19 @@ public class UntilClassGame extends ApplicationAdapter {
 
 
         //this is for loading collision rectangles From Tiled
-        for (MapObject obj : map.getLayers().get("Collision").getObjects()) {
-            if (obj instanceof RectangleMapObject) {
-                Rectangle r = ((RectangleMapObject) obj).getRectangle();
-                solids.add(new TestWall(r.x * 2f, r.y * 2f, r.width * 2f, r.height * 2f));
+        MapLayer collisionLayer = map.getLayers().get("Collision");
+
+        if (collisionLayer != null) {
+            for (MapObject obj : collisionLayer.getObjects()) {
+                if (obj instanceof RectangleMapObject) {
+                    Rectangle r = ((RectangleMapObject) obj).getRectangle();
+                    solids.add(new TestWall(
+                        r.x * 2f,
+                        r.y * 2f,
+                        r.width * 2f,
+                        r.height * 2f
+                    ));
+                }
             }
         }
 
