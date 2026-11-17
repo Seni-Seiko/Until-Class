@@ -1,4 +1,3 @@
-
 package com.DiceGoddess.UntilClass;
 
 import com.badlogic.gdx.Gdx;
@@ -6,31 +5,35 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Matrix4;
 
-public class StaminaBar {
 
-    private static float flickerTimer = 0;
+public class StaminaBar {
+    private static float flickerTimer = 0f;
     private static boolean flickerVisible = true;
 
     public static void draw(ShapeRenderer shape, Player player) {
-        float x = 20;
-        float width = 220;
-        float height = 16;
-        float y = Gdx.graphics.getHeight() - height - 20;
+        float screenWidth = Gdx.graphics.getWidth();
+        float screenHeight = Gdx.graphics.getHeight();
+
+        float scale = Math.min(screenWidth / 1280f, screenHeight / 720f);
+
+        float x = 20f * scale;
+        float width = 220f * scale;
+        float height = 16f * scale;
+        float margin = 20f * scale;
+        float y = screenHeight - height - margin;
 
         float percentage = player.getStamina() / player.getMaxStamina();
-        percentage = Math.max(0, Math.min(1, percentage));
+        percentage = Math.max(0f, Math.min(1f, percentage));
 
-        boolean exhausted = player.isExhausted();
-
-        if (exhausted) {
+        if (player.isExhausted()) {
             flickerTimer += Gdx.graphics.getDeltaTime();
 
             if (flickerTimer >= 0.25f) {
-                flickerTimer -= 0.25f;
+                flickerTimer = 0f;
                 flickerVisible = !flickerVisible;
             }
         } else {
-            flickerTimer = 0;
+            flickerTimer = 0f;
             flickerVisible = true;
         }
 
@@ -46,36 +49,26 @@ public class StaminaBar {
             barColor = Color.RED;
         }
 
-        Matrix4 oldProjection = shape.getProjectionMatrix().cpy();
-
-        shape.setProjectionMatrix(new Matrix4().setToOrtho2D(
-            0, 0,
-            Gdx.graphics.getWidth(),
-            Gdx.graphics.getHeight()
-        ));
+        Matrix4 oldProjection = new Matrix4(shape.getProjectionMatrix());
+        shape.setProjectionMatrix(new Matrix4().setToOrtho2D(0, 0, screenWidth, screenHeight));
 
         shape.begin(ShapeRenderer.ShapeType.Filled);
-
         shape.setColor(Color.DARK_GRAY);
         shape.rect(x, y, width, height);
 
-        if (percentage > 0) {
-            shape.setColor(barColor);
-            shape.rect(x, y, width * percentage, height);
-        }
-
+        shape.setColor(barColor);
+        shape.rect(x, y, width * percentage, height);
         shape.end();
 
         shape.begin(ShapeRenderer.ShapeType.Line);
 
-        if (exhausted) {
+        if (player.isExhausted()) {
             shape.setColor(flickerVisible ? Color.RED : Color.WHITE);
         } else {
             shape.setColor(Color.WHITE);
         }
 
         shape.rect(x, y, width, height);
-
         shape.end();
 
         shape.setProjectionMatrix(oldProjection);

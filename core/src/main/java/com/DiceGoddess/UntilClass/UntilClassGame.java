@@ -2,6 +2,7 @@ package com.DiceGoddess.UntilClass;
 
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
@@ -17,6 +18,7 @@ import com.badlogic.gdx.maps.MapLayer;
 import com.badlogic.gdx.maps.MapObject;
 import com.badlogic.gdx.maps.objects.RectangleMapObject;
 import com.badlogic.gdx.math.Rectangle;
+
 
 //yaaa
 import com.badlogic.gdx.maps.MapObject;
@@ -41,12 +43,25 @@ import com.DiceGoddess.UntilClass.interaction.TileTriggerManager;
 
 public class UntilClassGame extends ApplicationAdapter {
 
+    private boolean arrivalTriggered = false;
+    private String arrivalMessage = "";
+
+    private Rectangle schoolArrivalArea;
+
+    private float schoolX = -1f;
+    private float schoolY = -1f;
+    private boolean schoolPositionLoaded = false;
+
+
+
     private boolean debugMode = false;
     private ShapeRenderer shape;
     private Player player;
     private SpriteBatch batch;
     private TestWall wall;
     private OrthographicCamera camera;
+    private float schoolMarkerBlinkTimer = 0f;
+    private boolean schoolMarkerVisible = true;
     private World world;
     private int lastChunkX;
     private int lastChunkY;
@@ -62,6 +77,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private InteractionManager interactionManager;
     private DialogueManager dialogueManager;
     private TileTriggerManager tileTriggerManager;
+    private boolean fullscreen = true;
 
     //Aya
     private TiledMap map;
@@ -73,6 +89,22 @@ public class UntilClassGame extends ApplicationAdapter {
     private float stateTime = 0f;
     private int facingX = 0;
     private int facingY = -1;
+
+    private boolean showMinimap = true;
+
+    private static final float MINIMAP_MIN_ZOOM = 0.5f;
+    private static final float MINIMAP_MAX_ZOOM = 2.0f;
+    private static final float MINIMAP_ZOOM_STEP = 0.1f;
+
+    private boolean showFullMap = false;
+    private OrthographicCamera mapCamera;
+
+    private float mapWidth;
+    private float mapHeight;
+
+    private static final float MAP_MIN_ZOOM = 0.25f;
+    private static final float MAP_MAX_ZOOM = 8.0f;
+    private static final float MAP_PAN_SPEED = 1000f;
 
     @Override
     public void create() {
@@ -87,6 +119,25 @@ public class UntilClassGame extends ApplicationAdapter {
         float spawnX = spawn.getProperties().get("x", Float.class) * 2f;
         float spawnY = spawn.getProperties().get("y", Float.class) * 2f;
         player = new Player(spawnX, spawnY, 240);
+
+        RectangleMapObject schoolDestination = (RectangleMapObject) map.getLayers()
+            .get("objects")
+            .getObjects()
+            .get("school_destination");
+
+        Rectangle schoolRect = schoolDestination.getRectangle();
+
+        schoolArrivalArea = new Rectangle(
+            schoolRect.x * 2f,
+            schoolRect.y * 2f,
+            schoolRect.width * 2f,
+            schoolRect.height * 2f
+        );
+
+        schoolX = schoolArrivalArea.x + schoolArrivalArea.width / 2f;
+        schoolY = schoolArrivalArea.y + schoolArrivalArea.height / 2f;
+
+        schoolPositionLoaded = true;
 
 
 
@@ -169,8 +220,22 @@ public class UntilClassGame extends ApplicationAdapter {
             player.getY(),
             0
         );
-        minimapCamera = new OrthographicCamera(1280f, 720f);
-        minimapCamera.zoom = 2f;   //sees more of the map
+        minimapCamera = new OrthographicCamera(720f, 720f);
+        minimapCamera.zoom = 1f;
+        minimapCamera.update();
+
+        int tileWidth = map.getProperties().get("tilewidth", Integer.class);
+        int tileHeight = map.getProperties().get("tileheight", Integer.class);
+        int mapTilesWide = map.getProperties().get("width", Integer.class);
+        int mapTilesHigh = map.getProperties().get("height", Integer.class);
+
+        mapWidth = mapTilesWide * tileWidth * 2f;
+        mapHeight = mapTilesHigh * tileHeight * 2f;
+
+        mapCamera = new OrthographicCamera(VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+        mapCamera.position.set(player.getCoreX(), player.getCoreY(), 0);
+        mapCamera.zoom = 3f;
+        mapCamera.update();
 
         WorldChunk startingChunk = world.getChunkAt(
             player.getX(),
@@ -194,6 +259,8 @@ public class UntilClassGame extends ApplicationAdapter {
 
 
         camera.update();
+
+
     }
 
 
@@ -241,6 +308,13 @@ public class UntilClassGame extends ApplicationAdapter {
     @Override
     public void render() {
         float delta = Gdx.graphics.getDeltaTime();
+        schoolMarkerBlinkTimer += delta;
+
+        if (schoolMarkerBlinkTimer >= 0.75f) {
+            schoolMarkerBlinkTimer = 0f;
+        }
+
+        schoolMarkerVisible = schoolMarkerBlinkTimer < 0.375f;
 
         timeManager.update(delta);
 
@@ -263,6 +337,100 @@ public class UntilClassGame extends ApplicationAdapter {
             debugMode = !debugMode;
         }
 
+        if (Gdx.input.isKeyJustPressed(Input.Keys.M)) {
+            showFullMap = !showFullMap;
+
+            if (showFullMap) {
+                mapCamera.position.set(
+                    player.getCoreX(),
+                    player.getCoreY(),
+                    0
+                );
+
+                mapCamera.zoom = 3f;
+                mapCamera.update();
+            }
+        }
+
+        if (Gdx.input.isKeyJustPressed(Input.Keys.F11)) {
+            fullscreen = !fullscreen;
+
+            if (fullscreen) {
+                Gdx.graphics.setUndecorated(true);
+                Gdx.graphics.setWindowedMode(
+                    Gdx.graphics.getDisplayMode().width,
+                    Gdx.graphics.getDisplayMode().height
+                );
+            } else {
+                Gdx.graphics.setUndecorated(false);
+                Gdx.graphics.setWindowedMode(1280, 720);
+            }
+        }
+
+        if (showFullMap) {
+            float deltaTime = Gdx.graphics.getDeltaTime();
+            float panAmount = MAP_PAN_SPEED * mapCamera.zoom * deltaTime;
+
+            if (Gdx.input.isKeyPressed(Input.Keys.A)) {
+                mapCamera.position.x -= panAmount;
+            }
+            if (Gdx.input.isKeyPressed(Input.Keys.D)) {
+                mapCamera.position.x += panAmount;
+            }
+            if (Gdx.input.isKeyPressed(Input.Keys.W)) {
+                mapCamera.position.y += panAmount;
+            }
+            if (Gdx.input.isKeyPressed(Input.Keys.S)) {
+                mapCamera.position.y -= panAmount;
+            }
+
+            float zoomSpeed = 1.5f * deltaTime;
+
+            if (Gdx.input.isKeyPressed(Input.Keys.EQUALS)) {
+                mapCamera.zoom -= zoomSpeed;
+            }
+
+            if (Gdx.input.isKeyPressed(Input.Keys.MINUS)) {
+                mapCamera.zoom += zoomSpeed;
+            }
+
+            mapCamera.zoom = Math.max(
+                MAP_MIN_ZOOM,
+                Math.min(MAP_MAX_ZOOM, mapCamera.zoom)
+            );
+
+            mapCamera.update();
+
+            float maxAllowedZoom = Math.min(
+                MAP_MAX_ZOOM,
+                Math.min(mapWidth / VIRTUAL_WIDTH, mapHeight / VIRTUAL_HEIGHT)
+            );
+
+            float minAllowedZoom = Math.min(MAP_MIN_ZOOM, maxAllowedZoom);
+
+            mapCamera.zoom = Math.max(
+                minAllowedZoom,
+                Math.min(maxAllowedZoom, mapCamera.zoom)
+            );
+
+            float halfWidth = VIRTUAL_WIDTH * mapCamera.zoom / 2f;
+            float halfHeight = VIRTUAL_HEIGHT * mapCamera.zoom / 2f;
+
+            mapCamera.position.x = Math.max(
+                halfWidth,
+                Math.min(mapWidth - halfWidth, mapCamera.position.x)
+            );
+
+            mapCamera.position.y = Math.max(
+                halfHeight,
+                Math.min(mapHeight - halfHeight, mapCamera.position.y)
+            );
+
+            mapCamera.update();
+        }
+
+
+
         ScreenUtils.clear(0.1f, 0.1f, 0.1f, 1);
 
 
@@ -270,10 +438,12 @@ public class UntilClassGame extends ApplicationAdapter {
             if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.E)) {
                 dialogueManager.closeDialogue();
             }
-        } else {
+        } else if (!showFullMap && !arrivalTriggered) {
             player.update(delta, wall, world.getBuildings(), solids);
             interactionManager.update(player);
             tileTriggerManager.update(player);
+
+            checkSchoolArrival();
         }
 
 
@@ -399,6 +569,26 @@ public class UntilClassGame extends ApplicationAdapter {
             Gdx.gl.glDisable(GL20.GL_BLEND);
         }
 
+        if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_0)) {
+            showMinimap = !showMinimap;
+        }
+
+        float zoomSpeed = 0.8f * Gdx.graphics.getDeltaTime();
+
+        if (Gdx.input.isKeyPressed(Input.Keys.EQUALS)) {
+            minimapCamera.zoom = Math.max(
+                MINIMAP_MIN_ZOOM,
+                minimapCamera.zoom - zoomSpeed
+            );
+        }
+
+        if (Gdx.input.isKeyPressed(Input.Keys.MINUS)) {
+            minimapCamera.zoom = Math.min(
+                MINIMAP_MAX_ZOOM,
+                minimapCamera.zoom + zoomSpeed
+            );
+        }
+
 
         Gdx.gl.glViewport(
             0,
@@ -406,7 +596,9 @@ public class UntilClassGame extends ApplicationAdapter {
             Gdx.graphics.getWidth(),
             Gdx.graphics.getHeight()
         );
-        drawMinimap();
+        if (showMinimap && !showFullMap) {
+            drawMinimap();
+        }
         drawInteractionPrompt();
         drawDialogueOverlay();
 
@@ -415,6 +607,29 @@ public class UntilClassGame extends ApplicationAdapter {
         }
 
         StaminaBar.draw(shape, player);
+
+        if (showFullMap) {
+            drawFullMap();
+        }
+        drawArrivalOverlay();
+    }
+
+    private void checkSchoolArrival() {
+        if (arrivalTriggered || !schoolPositionLoaded) {
+            return;
+        }
+
+        if (schoolArrivalArea.contains(player.getCoreX(), player.getCoreY())) {
+            arrivalTriggered = true;
+
+            if (timeManager.getCurrentTime() > timeManager.getDeadline()) {
+                arrivalMessage = "You arrived late!";
+            } else {
+                arrivalMessage = "You arrived on time!";
+            }
+
+            System.out.println(arrivalMessage);
+        }
     }
 
     private void drawInteractionPrompt() {
@@ -491,16 +706,92 @@ public class UntilClassGame extends ApplicationAdapter {
         batch.end();
     }
 
+    private void drawFullMap() {
+        float screenWidth = Gdx.graphics.getWidth();
+        float screenHeight = Gdx.graphics.getHeight();
+
+        float panelWidth = screenWidth * 0.8f;
+        float panelHeight = screenHeight * 0.8f;
+        float panelX = (screenWidth - panelWidth) / 2f;
+        float panelY = (screenHeight - panelHeight) / 2f;
+
+        OrthographicCamera screenCamera = new OrthographicCamera(
+            screenWidth,
+            screenHeight
+        );
+        screenCamera.position.set(screenWidth / 2f, screenHeight / 2f, 0);
+        screenCamera.update();
+
+        shape.setProjectionMatrix(screenCamera.combined);
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        shape.setColor(0f, 0f, 0f, 0.75f);
+        shape.rect(0, 0, screenWidth, screenHeight);
+        shape.setColor(Color.BLACK);
+        shape.rect(panelX, panelY, panelWidth, panelHeight);
+        shape.end();
+
+        Gdx.gl.glViewport(
+            (int) panelX,
+            (int) panelY,
+            (int) panelWidth,
+            (int) panelHeight
+        );
+
+        mapRenderer.setView(mapCamera);
+        mapRenderer.render();
+
+        Gdx.gl.glViewport(
+            0,
+            0,
+            Gdx.graphics.getWidth(),
+            Gdx.graphics.getHeight()
+        );
+
+        shape.setProjectionMatrix(screenCamera.combined);
+        shape.begin(ShapeRenderer.ShapeType.Line);
+        shape.setColor(Color.WHITE);
+        shape.rect(panelX, panelY, panelWidth, panelHeight);
+        shape.end();
+
+        if (schoolPositionLoaded && schoolMarkerVisible) {
+            Gdx.gl.glViewport(
+                (int) panelX,
+                (int) panelY,
+                (int) panelWidth,
+                (int) panelHeight
+            );
+
+            shape.setProjectionMatrix(mapCamera.combined);
+            shape.begin(ShapeRenderer.ShapeType.Filled);
+
+            float markerScale = mapCamera.zoom;
+
+            shape.setColor(Color.BLACK);
+            shape.circle(schoolX, schoolY, 30f * markerScale);
+
+            shape.setColor(new Color(1f, 0.75f, 0.2f, 1f));
+            shape.circle(schoolX, schoolY, 24f * markerScale);
+
+            shape.end();
+
+            Gdx.gl.glViewport(
+                0,
+                0,
+                Gdx.graphics.getWidth(),
+                Gdx.graphics.getHeight()
+            );
+        }
+    }
 
     private void drawMinimap() {
-        float width = 220f;
-        float height = 124f;
+        float width = 180f;
+        float height = 180f;
         float x = Gdx.graphics.getWidth() - width - 20f;
         float y = Gdx.graphics.getHeight() - height - 20f;
 
         minimapCamera.position.set(
-            player.getX(),
-            player.getY(),
+            player.getCoreX(),
+            player.getCoreY(),
             0
         );
 
@@ -523,12 +814,7 @@ public class UntilClassGame extends ApplicationAdapter {
         );
         screenCamera.update();
 
-        shape.setProjectionMatrix(screenCamera.combined);
 
-        shape.begin(ShapeRenderer.ShapeType.Filled);
-        shape.setColor(Color.BLACK);
-        shape.rect(x - 3, y - 3, width + 6, height + 6);
-        shape.end();
 
         Gdx.gl.glViewport(
             (int) x,
@@ -540,16 +826,19 @@ public class UntilClassGame extends ApplicationAdapter {
         mapRenderer.setView(minimapCamera);
         mapRenderer.render();
 
+
+
+        if (debugMode) {
+            shape.setProjectionMatrix(minimapCamera.combined);
+            shape.begin(ShapeRenderer.ShapeType.Filled);
+            shape.setColor(Color.WHITE);
+            shape.circle(player.getCoreX(), player.getCoreY(), 17f);
+            shape.end();
+        }
+
         shape.setProjectionMatrix(minimapCamera.combined);
 
-        shape.begin(ShapeRenderer.ShapeType.Filled);
-        shape.setColor(Color.YELLOW);
-        shape.circle(
-            player.getCoreX(),
-            player.getCoreY(),
-            24f
-        );
-        shape.end();
+
 
         Gdx.gl.glViewport(
             0,
@@ -566,6 +855,44 @@ public class UntilClassGame extends ApplicationAdapter {
         shape.end();
 
         Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    private void drawArrivalOverlay() {
+        if (!arrivalTriggered) {
+            return;
+        }
+
+        float screenWidth = Gdx.graphics.getWidth();
+        float screenHeight = Gdx.graphics.getHeight();
+
+        shape.setProjectionMatrix(
+            new com.badlogic.gdx.math.Matrix4().setToOrtho2D(
+                0, 0, screenWidth, screenHeight
+            )
+        );
+
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        shape.setColor(0f, 0f, 0f, 0.8f);
+        shape.rect(
+            screenWidth * 0.2f,
+            screenHeight * 0.4f,
+            screenWidth * 0.6f,
+            screenHeight * 0.2f
+        );
+        shape.end();
+
+        batch.getProjectionMatrix().setToOrtho2D(
+            0, 0, screenWidth, screenHeight
+        );
+
+        batch.begin();
+        debugFont.draw(
+            batch,
+            arrivalMessage,
+            screenWidth / 2f - 90f,
+            screenHeight / 2f + 5f
+        );
+        batch.end();
     }
 
     @Override
