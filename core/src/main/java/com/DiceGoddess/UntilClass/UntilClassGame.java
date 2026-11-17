@@ -105,6 +105,8 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float MAP_MIN_ZOOM = 0.25f;
     private static final float MAP_MAX_ZOOM = 8.0f;
     private static final float MAP_PAN_SPEED = 1000f;
+    private TitleMenu titleMenu;
+    private boolean onTitle = true;
 
     @Override
     public void create() {
@@ -257,6 +259,7 @@ public class UntilClassGame extends ApplicationAdapter {
         walkRight = new Animation<>(0.15f, loadFrame("right1"), loadFrame("right2"), loadFrame("right3"), rightStand);
 
 
+        titleMenu = new TitleMenu();
 
         camera.update();
 
@@ -303,11 +306,21 @@ public class UntilClassGame extends ApplicationAdapter {
     @Override
     public void resize(int width, int height) {
         viewport.update(width, height, true);
+        if (titleMenu != null) titleMenu.resize(width, height);
     }
 
     @Override
     public void render() {
         float delta = Gdx.graphics.getDeltaTime();
+
+        if (onTitle) {
+            int choice = titleMenu.render(delta);
+            if (choice == 0) onTitle = false;       // NEW GAME
+            if (choice == 3) Gdx.app.exit();        // QUIT GAME
+            return;
+        }
+
+
         schoolMarkerBlinkTimer += delta;
 
         if (schoolMarkerBlinkTimer >= 0.75f) {
@@ -907,5 +920,8 @@ public class UntilClassGame extends ApplicationAdapter {
         mapRenderer.dispose();
         //for sprite
         for (Texture t : spriteTextures) t.dispose();
+
+        //loading menu
+        titleMenu.dispose();
     }
 }
