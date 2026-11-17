@@ -5,6 +5,7 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.graphics.OrthographicCamera;
@@ -107,6 +108,9 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float MAP_PAN_SPEED = 1000f;
     private TitleMenu titleMenu;
     private boolean onTitle = true;
+    private TitleMenu pauseMenu;
+    private boolean paused = false;
+    private Texture pauseSnapshot;  // picture of the game, shown behind the pause menu
 
     @Override
     public void create() {
@@ -260,6 +264,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
 
         titleMenu = new TitleMenu();
+        pauseMenu = new TitleMenu(new String[]{"RESUME GAME", "OPTIONS", "EXIT GAME"});
 
         camera.update();
 
@@ -307,6 +312,7 @@ public class UntilClassGame extends ApplicationAdapter {
     public void resize(int width, int height) {
         viewport.update(width, height, true);
         if (titleMenu != null) titleMenu.resize(width, height);
+        if (pauseMenu != null) pauseMenu.resize(width, height);
     }
 
     @Override
@@ -317,6 +323,15 @@ public class UntilClassGame extends ApplicationAdapter {
             int choice = titleMenu.render(delta);
             if (choice == 0) onTitle = false;       // NEW GAME
             if (choice == 3) Gdx.app.exit();        // QUIT GAME
+            return;
+        }
+
+        // pause menu: the game is frozen while it is open
+        if (paused) {
+            int choice = pauseMenu.render(delta);
+            if (choice == 0 || Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) paused = false; // RESUME GAME
+            // choice 1 is OPTIONS: nothing there yet
+            if (choice == 2) Gdx.app.exit();         // EXIT GAME
             return;
         }
 
@@ -625,6 +640,26 @@ public class UntilClassGame extends ApplicationAdapter {
             drawFullMap();
         }
         drawArrivalOverlay();
+
+        // Escape opens the pause menu (checked last, so the whole frame is already drawn)
+        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+            pauseGame();
+        }
+    }
+
+    private void pauseGame() {
+        // take a picture of the screen as it looks right now, to show behind the menu
+        if (pauseSnapshot != null) pauseSnapshot.dispose();
+        int w = Gdx.graphics.getBackBufferWidth();
+        int h = Gdx.graphics.getBackBufferHeight();
+        Pixmap picture = Pixmap.createFromFrameBuffer(0, 0, w, h);
+        pauseSnapshot = new Texture(picture);
+        picture.dispose();
+
+        TextureRegion region = new TextureRegion(pauseSnapshot);
+        region.flip(false, true);  // screen pictures come out upside down
+        pauseMenu.setBackground(region);
+        paused = true;
     }
 
     private void checkSchoolArrival() {
@@ -923,5 +958,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
         //loading menu
         titleMenu.dispose();
+        pauseMenu.dispose();
+        if (pauseSnapshot != null) pauseSnapshot.dispose();
     }
 }
