@@ -20,8 +20,14 @@ public class TimeManager {
         currentTime += delta * timeMultiplier / 60f;
     }
 
+    // there are 1440 minutes in a day; day 1 starts at minute 0
+    public int getDay() {
+        return (int) currentTime / 1440 + 1;
+    }
+
+    // hour of the day, 0 to 23
     public int getHour() {
-        return (int) currentTime / 60;
+        return (int) currentTime / 60 % 24;
     }
 
     public int getMinute() {

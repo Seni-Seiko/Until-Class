@@ -6,6 +6,8 @@ import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
+import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.graphics.OrthographicCamera;
@@ -19,6 +21,7 @@ import com.badlogic.gdx.maps.MapLayer;
 import com.badlogic.gdx.maps.MapObject;
 import com.badlogic.gdx.maps.objects.RectangleMapObject;
 import com.badlogic.gdx.math.Rectangle;
+import com.badlogic.gdx.math.MathUtils;
 
 
 //yaaa
@@ -108,9 +111,16 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float MAP_PAN_SPEED = 1000f;
     private TitleMenu titleMenu;
     private boolean onTitle = true;
+    private AdvisoryScreen advisoryScreen;
+    private boolean onAdvisory = false;
+    private int day = 1;
+    private GameState gameState;
+    private GoBagScreen goBagScreen;
+    private boolean onGoBag = false;
     private TitleMenu pauseMenu;
     private boolean paused = false;
     private Texture pauseSnapshot;  // picture of the game, shown behind the pause menu
+    private BitmapFont clockFont;   // pixel font for the clock beside the minimap
 
     @Override
     public void create() {
@@ -264,7 +274,22 @@ public class UntilClassGame extends ApplicationAdapter {
 
 
         titleMenu = new TitleMenu();
+        advisoryScreen = new AdvisoryScreen();
+        gameState = new GameState();
+        goBagScreen = new GoBagScreen(gameState);
         pauseMenu = new TitleMenu(new String[]{"RESUME GAME", "OPTIONS", "EXIT GAME"});
+
+        // clock font: same pixel font as the menu, smaller, white with a black outline
+        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal("fonts/menu.ttf"));
+        FreeTypeFontGenerator.FreeTypeFontParameter p = new FreeTypeFontGenerator.FreeTypeFontParameter();
+        p.size = 20;
+        p.color = Color.WHITE;
+        p.borderWidth = 2;
+        p.borderColor = Color.BLACK;
+        p.minFilter = Texture.TextureFilter.Nearest;
+        p.magFilter = Texture.TextureFilter.Nearest;
+        clockFont = gen.generateFont(p);
+        gen.dispose();
 
         camera.update();
 
@@ -312,6 +337,8 @@ public class UntilClassGame extends ApplicationAdapter {
     public void resize(int width, int height) {
         viewport.update(width, height, true);
         if (titleMenu != null) titleMenu.resize(width, height);
+        if (advisoryScreen != null) advisoryScreen.resize(width, height);
+        if (goBagScreen != null) goBagScreen.resize(width, height);
         if (pauseMenu != null) pauseMenu.resize(width, height);
     }
 
@@ -321,8 +348,42 @@ public class UntilClassGame extends ApplicationAdapter {
 
         if (onTitle) {
             int choice = titleMenu.render(delta);
-            if (choice == 0) onTitle = false;       // NEW GAME
+            if (choice == 0) {                       // NEW GAME: show the weather advisory
+                onTitle = false;
+                onAdvisory = true;
+                advisoryScreen.setDay(day);
+                gameState.day = day;
+                gameState.isFemale = MathUtils.randomBoolean();  // pick the character once per new game
+                gameState.bag.clear();                          // start with an empty bag
+            }
             if (choice == 3) Gdx.app.exit();        // QUIT GAME
+            return;
+        }
+
+        // weather advisory screen
+        if (onAdvisory) {
+            int choice = advisoryScreen.render(delta);
+            if (choice == 0) {                       // PREPARE GO-BAG: show the go-bag screen
+                onAdvisory = false;
+                onGoBag = true;
+            }
+            if (choice == 1) {                       // BACK to the title
+                onAdvisory = false;
+                onTitle = true;
+            }
+            return;
+        }
+
+        // go-bag screen
+        if (onGoBag) {
+            int choice = goBagScreen.render(delta);
+            if (choice == 0) {                       // START DAY: the game starts
+                onGoBag = false;
+            }
+            if (choice == 1) {                       // BACK to the advisory
+                onGoBag = false;
+                onAdvisory = true;
+            }
             return;
         }
 
@@ -627,6 +688,9 @@ public class UntilClassGame extends ApplicationAdapter {
         if (showMinimap && !showFullMap) {
             drawMinimap();
         }
+        if (!showFullMap) {
+            drawClock();
+        }
         drawInteractionPrompt();
         drawDialogueOverlay();
 
@@ -660,6 +724,37 @@ public class UntilClassGame extends ApplicationAdapter {
         region.flip(false, true);  // screen pictures come out upside down
         pauseMenu.setBackground(region);
         paused = true;
+    }
+
+    // draws "DAY 1" and the time (e.g. "6:00 AM") in the top-right, beside the minimap
+    private void drawClock() {
+        int hour = timeManager.getHour();
+        int minute = timeManager.getMinute();
+
+        // change 24-hour time into 12-hour time with AM/PM
+        String amPm = hour < 12 ? "AM" : "PM";
+        int hour12 = hour % 12;
+        if (hour12 == 0) hour12 = 12;
+
+        String dayText = "DAY " + timeManager.getDay();
+        String timeText = hour12 + ":" + String.format("%02d", minute) + " " + amPm;
+
+        float screenWidth = Gdx.graphics.getWidth();
+        float screenHeight = Gdx.graphics.getHeight();
+
+        // right edge of the text: just left of the minimap (180 wide, 20 from the edge)
+        float rightX = screenWidth - 20f;
+        if (showMinimap) {
+            rightX = screenWidth - 180f - 20f - 10f;
+        }
+        float topY = screenHeight - 20f;
+
+        batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
+        batch.begin();
+        // Align.right makes the text end at rightX (width 0 = no wrapping box)
+        clockFont.draw(batch, dayText, rightX, topY, 0, Align.right, false);
+        clockFont.draw(batch, timeText, rightX, topY - 28f, 0, Align.right, false);
+        batch.end();
     }
 
     private void checkSchoolArrival() {
@@ -958,7 +1053,10 @@ public class UntilClassGame extends ApplicationAdapter {
 
         //loading menu
         titleMenu.dispose();
+        advisoryScreen.dispose();
+        goBagScreen.dispose();
         pauseMenu.dispose();
+        clockFont.dispose();
         if (pauseSnapshot != null) pauseSnapshot.dispose();
     }
 }
