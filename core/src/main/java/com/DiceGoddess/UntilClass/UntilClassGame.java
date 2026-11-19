@@ -27,6 +27,7 @@ import com.badlogic.gdx.math.MathUtils;
 //yaaa
 import com.badlogic.gdx.maps.MapObject;
 import com.badlogic.gdx.maps.tiled.TiledMap;
+import com.badlogic.gdx.maps.tiled.TiledMapTileLayer;
 import com.badlogic.gdx.maps.tiled.TmxMapLoader;
 import com.badlogic.gdx.maps.tiled.renderers.OrthogonalTiledMapRenderer;
 import java.util.ArrayList;
@@ -87,6 +88,8 @@ public class UntilClassGame extends ApplicationAdapter {
     private TiledMap map;
     private OrthogonalTiledMapRenderer mapRenderer;
     private ArrayList<TestWall> solids = new ArrayList<>();
+    private int[] belowPlayerLayers; // map layer indices drawn before the player
+    private int[] abovePlayerLayers; // layers with drawAbove = true, drawn after the player
     private Animation<TextureRegion> walkFront, walkBack, walkRight;
     private TextureRegion frontStand, backStand, rightStand;
     private ArrayList<Texture> spriteTextures = new ArrayList<>();
@@ -158,12 +161,20 @@ public class UntilClassGame extends ApplicationAdapter {
 
 
         //this is for loading collision rectangles From Tiled
-        MapLayer collisionLayer = map.getLayers().get("Collision");
+        // object layer named "collision" (any capitalisation, e.g. "Collision")
+        MapLayer collisionLayer = null;
+        for (MapLayer layer : map.getLayers()) {
+            if (layer.getName().equalsIgnoreCase("collision")) {
+                collisionLayer = layer;
+                break;
+            }
+        }
 
         if (collisionLayer != null) {
             for (MapObject obj : collisionLayer.getObjects()) {
                 if (obj instanceof RectangleMapObject) {
                     Rectangle r = ((RectangleMapObject) obj).getRectangle();
+                    if (r.width <= 0 || r.height <= 0) continue; // skip accidental point clicks (no size)
                     solids.add(new TestWall(
                         r.x * 2f,
                         r.y * 2f,
@@ -173,6 +184,17 @@ public class UntilClassGame extends ApplicationAdapter {
                 }
             }
         }
+
+        Gdx.app.log("Map", collisionLayer != null
+            ? "Collision object layer '" + collisionLayer.getName() + "': " + solids.size() + " rectangles"
+            : "No collision object layer, using tile-layer `collidable` fallback");
+
+        // tile-layer `collidable` scan only runs if the map has no collision object layer
+        loadTileLayerCollisionAndDrawOrder(collisionLayer == null);
+
+        // Every tile on the "fences" layer is solid, even though the map has a Collision layer.
+        // Tiles next to each other in a row are joined into one wall.
+        addSolidTileLayer("fences");
 
         world = new World();
 
@@ -296,6 +318,82 @@ public class UntilClassGame extends ApplicationAdapter {
 
     }
 
+
+    // Reads layer properties set in Tiled:
+    //  collidable = true -> (fallback only, when useTileCollision is true) every non-empty cell becomes a solid
+    //  drawAbove  = true -> layer is drawn after the player, so the player walks behind it
+    private void loadTileLayerCollisionAndDrawOrder(boolean useTileCollision) {
+        float scale = mapRenderer.getUnitScale();
+        ArrayList<Integer> below = new ArrayList<>();
+        ArrayList<Integer> above = new ArrayList<>();
+
+        for (int i = 0; i < map.getLayers().getCount(); i++) {
+            MapLayer layer = map.getLayers().get(i);
+
+            if (layer.getProperties().get("drawAbove", false, Boolean.class)) {
+                above.add(i);
+            } else {
+                below.add(i);
+            }
+
+            if (useTileCollision
+                && layer instanceof TiledMapTileLayer
+                && layer.getProperties().get("collidable", false, Boolean.class)) {
+                TiledMapTileLayer tileLayer = (TiledMapTileLayer) layer;
+                float tileW = tileLayer.getTileWidth() * scale;
+                float tileH = tileLayer.getTileHeight() * scale;
+                int added = 0;
+
+                for (int x = 0; x < tileLayer.getWidth(); x++) {
+                    for (int y = 0; y < tileLayer.getHeight(); y++) {
+                        if (tileLayer.getCell(x, y) != null) {
+                            solids.add(new TestWall(x * tileW, y * tileH, tileW, tileH));
+                            added++;
+                        }
+                    }
+                }
+                Gdx.app.log("Map", "Collidable layer '" + layer.getName() + "': " + added + " solid tiles");
+            }
+        }
+
+        belowPlayerLayers = below.stream().mapToInt(Integer::intValue).toArray();
+        abovePlayerLayers = above.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    private void addSolidTileLayer(String layerName) {
+        MapLayer layer = map.getLayers().get(layerName);
+
+        if (!(layer instanceof TiledMapTileLayer)) {
+            System.out.println("Solid tile layer not found: " + layerName);
+            return;
+        }
+
+        TiledMapTileLayer tileLayer = (TiledMapTileLayer) layer;
+
+        // The map is drawn at 2x scale, so each tile is twice as big in the game
+        float tileWidth = tileLayer.getTileWidth() * 2f;
+        float tileHeight = tileLayer.getTileHeight() * 2f;
+
+        for (int y = 0; y < tileLayer.getHeight(); y++) {
+            int runStart = -1;
+
+            for (int x = 0; x <= tileLayer.getWidth(); x++) {
+                boolean hasTile = x < tileLayer.getWidth() && tileLayer.getCell(x, y) != null;
+
+                if (hasTile && runStart == -1) {
+                    runStart = x;
+                } else if (!hasTile && runStart != -1) {
+                    solids.add(new TestWall(
+                        runStart * tileWidth,
+                        y * tileHeight,
+                        (x - runStart) * tileWidth,
+                        tileHeight
+                    ));
+                    runStart = -1;
+                }
+            }
+        }
+    }
 
     private TextureRegion loadFrame(String name) {
         Texture t = new Texture("sprites/" + name + ".png");
@@ -553,7 +651,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
 
         mapRenderer.setView(camera);
-        mapRenderer.render();
+        mapRenderer.render(belowPlayerLayers);
 
         WorldChunk currentChunk = world.getChunkAt(
             player.getX(),
@@ -634,6 +732,11 @@ public class UntilClassGame extends ApplicationAdapter {
         batch.begin();
         batch.draw(frame, player.getX() - 16 + (flip ? 64 : 0), player.getY() - 16, flip ? -64 : 64, 64);
         batch.end();
+
+        // roofs etc. (layers with drawAbove = true) go over the player
+        if (abovePlayerLayers.length > 0) {
+            mapRenderer.render(abovePlayerLayers);
+        }
 
 
         if (debugMode) {
@@ -924,6 +1027,37 @@ public class UntilClassGame extends ApplicationAdapter {
                 Gdx.graphics.getHeight()
             );
         }
+
+        // player arrow (always shown, does not blink)
+        Gdx.gl.glViewport((int) panelX, (int) panelY, (int) panelWidth, (int) panelHeight);
+        shape.setProjectionMatrix(mapCamera.combined);
+        drawPlayerArrow(16f * mapCamera.zoom);
+        Gdx.gl.glViewport(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+    }
+
+    // Triangle at the player's position pointing the way they face (facingX/facingY, includes diagonals).
+    // size is in world units; set the shape projection matrix and GL viewport before calling.
+    private void drawPlayerArrow(float size) {
+        float angle = MathUtils.atan2(facingY, facingX);
+        float cx = player.getCoreX();
+        float cy = player.getCoreY();
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        // black outline first (slightly bigger), then the white arrow on top
+        fillArrow(cx, cy, angle, size * 1.35f, Color.BLACK);
+        fillArrow(cx, cy, angle, size, Color.WHITE);
+        shape.end();
+    }
+
+    private void fillArrow(float cx, float cy, float angle, float size, Color color) {
+        float back = 2.5f; // radians from the tip to each back corner (~143 degrees)
+        shape.setColor(color);
+        shape.triangle(
+            cx + MathUtils.cos(angle) * size,               cy + MathUtils.sin(angle) * size,
+            cx + MathUtils.cos(angle + back) * size * 0.8f, cy + MathUtils.sin(angle + back) * size * 0.8f,
+            cx + MathUtils.cos(angle - back) * size * 0.8f, cy + MathUtils.sin(angle - back) * size * 0.8f
+        );
     }
 
     private void drawMinimap() {
@@ -980,6 +1114,8 @@ public class UntilClassGame extends ApplicationAdapter {
         }
 
         shape.setProjectionMatrix(minimapCamera.combined);
+        // minimap shows 720 world units in 180 px, so 4 world units per pixel (times zoom)
+        drawPlayerArrow(4f * 9f * minimapCamera.zoom);
 
 
 
