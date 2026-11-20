@@ -22,6 +22,7 @@ import com.badlogic.gdx.maps.MapObject;
 import com.badlogic.gdx.maps.objects.RectangleMapObject;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.math.Vector3;
 
 
 //yaaa
@@ -124,6 +125,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private boolean paused = false;
     private Texture pauseSnapshot;  // picture of the game, shown behind the pause menu
     private BitmapFont clockFont;   // pixel font for the clock beside the minimap
+    private Texture girlIndicator, boyIndicator;  // map markers for the player (pointy end is the top)
 
     @Override
     public void create() {
@@ -299,6 +301,10 @@ public class UntilClassGame extends ApplicationAdapter {
         advisoryScreen = new AdvisoryScreen();
         gameState = new GameState();
         goBagScreen = new GoBagScreen(gameState);
+        girlIndicator = new Texture("ui/girl_map_indicator.png");
+        girlIndicator.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        boyIndicator = new Texture("ui/boy_map_indicator.png");
+        boyIndicator.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         pauseMenu = new TitleMenu(new String[]{"RESUME GAME", "OPTIONS", "EXIT GAME"});
 
         // clock font: same pixel font as the menu, smaller, white with a black outline
@@ -361,7 +367,15 @@ public class UntilClassGame extends ApplicationAdapter {
     }
 
     private void addSolidTileLayer(String layerName) {
-        MapLayer layer = map.getLayers().get(layerName);
+        // Match by name ignoring emoji/symbols and case, so "🚧fences" or "Fences" still count as "fences"
+        MapLayer layer = null;
+        for (MapLayer l : map.getLayers()) {
+            String clean = l.getName().replaceAll("[^A-Za-z0-9 ]", "").trim();
+            if (clean.equalsIgnoreCase(layerName)) {
+                layer = l;
+                break;
+            }
+        }
 
         if (!(layer instanceof TiledMapTileLayer)) {
             System.out.println("Solid tile layer not found: " + layerName);
@@ -878,6 +892,9 @@ public class UntilClassGame extends ApplicationAdapter {
         }
     }
 
+
+
+
     private void drawInteractionPrompt() {
         if (interactionManager.getNearbyInteractable() == null) {
             return;
@@ -1028,36 +1045,36 @@ public class UntilClassGame extends ApplicationAdapter {
             );
         }
 
-        // player arrow (always shown, does not blink)
+        // player indicator (always shown, does not blink)
         Gdx.gl.glViewport((int) panelX, (int) panelY, (int) panelWidth, (int) panelHeight);
-        shape.setProjectionMatrix(mapCamera.combined);
-        drawPlayerArrow(16f * mapCamera.zoom);
+        // scale with the map: 2x at the default zoom (3), bigger when zoomed in, smaller when zoomed out
+        drawPlayerIndicator(mapCamera, panelX, panelY, panelWidth, panelHeight, 2f * 3f / mapCamera.zoom);
         Gdx.gl.glViewport(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
     }
 
-    // Triangle at the player's position pointing the way they face (facingX/facingY, includes diagonals).
-    // size is in world units; set the shape projection matrix and GL viewport before calling.
-    private void drawPlayerArrow(float size) {
-        float angle = MathUtils.atan2(facingY, facingX);
-        float cx = player.getCoreX();
-        float cy = player.getCoreY();
+    // Girl/boy indicator at the player's position, its pointy top turned the way they face
+    // (facingX/facingY, includes diagonals). scale is in screen pixels per texture pixel.
+    // vx/vy/vw/vh is the on-screen area the map is drawn in; set the GL viewport to it first.
+    private void drawPlayerIndicator(OrthographicCamera cam, float vx, float vy, float vw, float vh, float scale) {
+        Texture tex = gameState.isFemale ? girlIndicator : boyIndicator;
+        float w = tex.getWidth() * scale;
+        float h = tex.getHeight() * scale;
+        // the texture points up (90 degrees), so turn it by the facing angle minus 90
+        float rotation = MathUtils.atan2(facingY, facingX) * MathUtils.radiansToDegrees - 90f;
+
+        // where the player is inside the map area, in pixels
+        Vector3 p = cam.project(new Vector3(player.getCoreX(), player.getCoreY(), 0), vx, vy, vw, vh);
+        float px = Math.round(p.x - vx);
+        float py = Math.round(p.y - vy);
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
-        shape.begin(ShapeRenderer.ShapeType.Filled);
-        // black outline first (slightly bigger), then the white arrow on top
-        fillArrow(cx, cy, angle, size * 1.35f, Color.BLACK);
-        fillArrow(cx, cy, angle, size, Color.WHITE);
-        shape.end();
-    }
-
-    private void fillArrow(float cx, float cy, float angle, float size, Color color) {
-        float back = 2.5f; // radians from the tip to each back corner (~143 degrees)
-        shape.setColor(color);
-        shape.triangle(
-            cx + MathUtils.cos(angle) * size,               cy + MathUtils.sin(angle) * size,
-            cx + MathUtils.cos(angle + back) * size * 0.8f, cy + MathUtils.sin(angle + back) * size * 0.8f,
-            cx + MathUtils.cos(angle - back) * size * 0.8f, cy + MathUtils.sin(angle - back) * size * 0.8f
-        );
+        batch.getProjectionMatrix().setToOrtho2D(0, 0, vw, vh);
+        batch.begin();
+        batch.draw(tex,
+            px - w / 2f, py - h / 2f,
+            w / 2f, h / 2f, w, h, 1f, 1f, rotation,
+            0, 0, tex.getWidth(), tex.getHeight(), false, false);
+        batch.end();
     }
 
     private void drawMinimap() {
@@ -1113,9 +1130,7 @@ public class UntilClassGame extends ApplicationAdapter {
             shape.end();
         }
 
-        shape.setProjectionMatrix(minimapCamera.combined);
-        // minimap shows 720 world units in 180 px, so 4 world units per pixel (times zoom)
-        drawPlayerArrow(4f * 9f * minimapCamera.zoom);
+        drawPlayerIndicator(minimapCamera, x, y, width, height, 1f);
 
 
 
@@ -1193,6 +1208,8 @@ public class UntilClassGame extends ApplicationAdapter {
         goBagScreen.dispose();
         pauseMenu.dispose();
         clockFont.dispose();
+        girlIndicator.dispose();
+        boyIndicator.dispose();
         if (pauseSnapshot != null) pauseSnapshot.dispose();
     }
 }
