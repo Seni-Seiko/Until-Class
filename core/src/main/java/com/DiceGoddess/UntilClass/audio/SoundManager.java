@@ -1,0 +1,121 @@
+package com.DiceGoddess.UntilClass.audio;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.audio.Music;
+import com.badlogic.gdx.audio.Sound;
+
+import java.util.EnumMap;
+import java.util.EnumSet;
+
+// Loads every sound once and plays them.
+//
+// One-shot sounds:  soundManager.play(SoundEffect.CAR_HORN);
+// Held sounds:      call soundManager.requestLoop(LoopSound.WATER) every frame you want it playing
+//                   (looping or play-once, see LoopSound).
+//                   When nothing asks for it, it fades out by itself (so pause menus etc. go quiet).
+// Call update(delta) once per frame, at the start of render().
+// Missing files are skipped, so the game still runs before all the sounds exist.
+public class SoundManager {
+
+    private static final float FADE_SPEED = 3f;   // volume change per second for loops (3 = about 1/3 s fade)
+
+    private float masterVolume = 1f;              // for an Options menu later
+
+    private final EnumMap<SoundEffect, Sound> sounds = new EnumMap<>(SoundEffect.class);
+    private final EnumMap<SoundEffect, Float> cooldowns = new EnumMap<>(SoundEffect.class);
+    private final EnumMap<SoundEffect, Long> lastPlayId = new EnumMap<>(SoundEffect.class);
+
+    private final EnumMap<LoopSound, Music> loops = new EnumMap<>(LoopSound.class);
+    private final EnumMap<LoopSound, Float> loopFade = new EnumMap<>(LoopSound.class);  // 0 = silent, 1 = full
+    private final EnumSet<LoopSound> requested = EnumSet.noneOf(LoopSound.class);
+    private final EnumSet<LoopSound> started = EnumSet.noneOf(LoopSound.class);   // already played since it was last silent
+
+    public SoundManager() {
+        for (SoundEffect effect : SoundEffect.values()) {
+            if (exists(effect.getPath())) {
+                sounds.put(effect, Gdx.audio.newSound(Gdx.files.internal(effect.getPath())));
+            }
+            cooldowns.put(effect, 0f);
+        }
+        for (LoopSound loop : LoopSound.values()) {
+            if (exists(loop.getPath())) {
+                Music music = Gdx.audio.newMusic(Gdx.files.internal(loop.getPath()));
+                music.setLooping(loop.isRepeat());
+                music.setVolume(0f);
+                loops.put(loop, music);
+            }
+            loopFade.put(loop, 0f);
+        }
+        Gdx.app.log("Sound", "Loaded " + sounds.size() + " sound effects, " + loops.size() + " loops");
+    }
+
+    private static boolean exists(String path) {
+        if (Gdx.files.internal(path).exists()) return true;
+        Gdx.app.log("Sound", "missing file, skipped: " + path);
+        return false;
+    }
+
+    // plays a one-shot sound, unless it played less than its cooldown ago
+    public void play(SoundEffect effect) {
+        Sound sound = sounds.get(effect);
+        if (sound == null || cooldowns.get(effect) > 0f) return;
+
+        Long previous = lastPlayId.get(effect);
+        if (previous != null) sound.stop(previous);   // don't stack the same sound on top of itself
+
+        lastPlayId.put(effect, sound.play(effect.getVolume() * masterVolume));
+        cooldowns.put(effect, effect.getCooldown());
+    }
+
+    // keep this loop playing this frame
+    public void requestLoop(LoopSound loop) {
+        requested.add(loop);
+    }
+
+    // true once a play-once sound has played to the end (until it fades out and resets)
+    public boolean isFinished(LoopSound loop) {
+        Music music = loops.get(loop);
+        if (music == null) return true;   // missing file: treat as done so whatever comes next still plays
+        return started.contains(loop) && !music.isPlaying();
+    }
+
+    // call once per frame: runs cooldowns, and fades loops in/out depending on last frame's requests
+    public void update(float delta) {
+        for (SoundEffect effect : SoundEffect.values()) {
+            cooldowns.put(effect, Math.max(0f, cooldowns.get(effect) - delta));
+        }
+
+        for (LoopSound loop : LoopSound.values()) {
+            Music music = loops.get(loop);
+            if (music == null) continue;
+
+            float target = requested.contains(loop) ? 1f : 0f;
+            float fade = loopFade.get(loop);
+            fade = fade < target ? Math.min(target, fade + FADE_SPEED * delta)
+                                 : Math.max(target, fade - FADE_SPEED * delta);
+            loopFade.put(loop, fade);
+
+            if (fade > 0f) {
+                // start it once; a non-repeating sound that already finished stays quiet
+                if (!started.contains(loop)) {
+                    music.play();
+                    started.add(loop);
+                }
+                music.setVolume(fade * loop.getVolume() * masterVolume);
+            } else if (started.contains(loop)) {
+                music.stop();    // fully faded out: next time it starts again from the beginning
+                started.remove(loop);
+            }
+        }
+        requested.clear();
+    }
+
+    public void setMasterVolume(float volume) {
+        masterVolume = Math.max(0f, Math.min(1f, volume));
+    }
+
+    public void dispose() {
+        for (Sound s : sounds.values()) s.dispose();
+        for (Music m : loops.values()) m.dispose();
+    }
+}

@@ -1,0 +1,229 @@
+package com.DiceGoddess.UntilClass.traffic;
+
+import com.DiceGoddess.UntilClass.Player;
+import com.DiceGoddess.UntilClass.collision.CollisionSystem;
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.maps.MapLayer;
+import com.badlogic.gdx.maps.MapObject;
+import com.badlogic.gdx.maps.MapProperties;
+import com.badlogic.gdx.maps.objects.PolylineMapObject;
+import com.badlogic.gdx.maps.tiled.TiledMap;
+import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.math.Rectangle;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+
+// Traffic: reads the lanes from the Tiled object layer "traffic" and drives vehicles along them.
+//
+// In Tiled, draw a POLYLINE along each lane, starting where vehicles come in and ending where they leave.
+// Optional properties on each polyline (any property type works):
+//   vehicles = car,motorcycle,jeepney   which kinds can drive there (default: all)
+//   speed    = 140                      game units per second (default DEFAULT_SPEED)
+//   interval = 2.5                      seconds between new vehicles (default DEFAULT_INTERVAL)
+//   max      = 6                        most vehicles on the lane at once (default: worked out from the lane length)
+// Every lane starts the day already filled with vehicles spread along it.
+public class TrafficManager {
+
+    public static final String LAYER_NAME = "traffic";
+
+    // ---- defaults for lanes without properties (raise/lower these to change how busy the roads are) ----
+    private static final float DEFAULT_SPEED = 140f;
+    private static final float DEFAULT_INTERVAL = 2.5f;
+    private static final float UNITS_PER_VEHICLE = 450f;  // lanes without "max": one vehicle per this much lane (smaller = busier)
+    private static final int MIN_VEHICLES = 3;             // ...but at least this many
+    private static final float MIN_GAP = 24f;      // space kept between vehicles in the same lane
+    private static final float MIN_SPACING = 220f; // never start vehicles closer than this (longest vehicle + gap)
+
+    private final VehicleArt art = new VehicleArt();
+    private final ArrayList<TrafficLane> lanes = new ArrayList<>();
+    private final ArrayList<ArrayList<Vehicle>> vehiclesByLane = new ArrayList<>();
+    private final ArrayList<Float> spawnTimers = new ArrayList<>();
+
+    private final HashSet<Vehicle> touchingPlayer = new HashSet<>();
+    private final HashSet<Vehicle> brakingForPlayer = new HashSet<>();
+    private final Rectangle front = new Rectangle();
+    private final Rectangle playerBox = new Rectangle();
+
+    // scale = how much bigger the map is drawn than in Tiled (2 in this game)
+    public TrafficManager(TiledMap map, float scale) {
+        MapLayer layer = null;
+        for (MapLayer l : map.getLayers()) {
+            if (l.getName().equalsIgnoreCase(LAYER_NAME)) {
+                layer = l;
+                break;
+            }
+        }
+        if (layer == null) {
+            Gdx.app.log("Traffic", "No " + LAYER_NAME + " object layer, so no vehicles");
+            return;
+        }
+
+        for (MapObject obj : layer.getObjects()) {
+            if (!(obj instanceof PolylineMapObject)) {
+                Gdx.app.log("Traffic", "skipped object id " + obj.getProperties().get("id") + ", lanes must be polylines");
+                continue;
+            }
+            float[] raw = ((PolylineMapObject) obj).getPolyline().getTransformedVertices();
+            if (raw.length < 4) continue;   // needs at least 2 points
+            float[] points = new float[raw.length];
+            for (int i = 0; i < raw.length; i++) points[i] = raw[i] * scale;
+
+            MapProperties p = obj.getProperties();
+            float length = laneLength(points);
+            int autoMax = Math.max(MIN_VEHICLES, (int) (length / UNITS_PER_VEHICLE));
+            TrafficLane lane = new TrafficLane(points,
+                readTypes(p.get("vehicles")),
+                readFloat(p.get("speed"), DEFAULT_SPEED),
+                readFloat(p.get("interval"), DEFAULT_INTERVAL),
+                (int) readFloat(p.get("max"), autoMax));
+            lanes.add(lane);
+            ArrayList<Vehicle> vehicles = new ArrayList<>();
+            vehiclesByLane.add(vehicles);
+            fillLane(lane, vehicles);
+            spawnTimers.add(MathUtils.random(0f, lane.getSpawnInterval()));  // lanes don't all start at once
+        }
+
+        int total = 0;
+        for (ArrayList<Vehicle> v : vehiclesByLane) total += v.size();
+        Gdx.app.log("Traffic", "Traffic lanes: " + lanes.size() + ", vehicles at start: " + total);
+    }
+
+    // spreads vehicles evenly along the lane, list order = furthest along first
+    private void fillLane(TrafficLane lane, ArrayList<Vehicle> vehicles) {
+        int count = lane.getMaxVehicles();
+        float spacing = lane.getLength() / count;
+        if (spacing < MIN_SPACING) {
+            count = (int) (lane.getLength() / MIN_SPACING);
+            spacing = MIN_SPACING;
+        }
+        for (int k = 0; k < count; k++) {
+            float distance = lane.getLength() - (k + 0.5f) * spacing;
+            if (distance <= 0f) break;
+            vehicles.add(randomVehicle(lane, distance));
+        }
+    }
+
+    private Vehicle randomVehicle(TrafficLane lane, float distance) {
+        VehicleType type = lane.getAllowedTypes().get(MathUtils.random(lane.getAllowedTypes().size() - 1));
+        String color = type.getColors()[MathUtils.random(type.getColors().length - 1)];
+        return new Vehicle(type, color, lane, art, distance);
+    }
+
+    private static float laneLength(float[] points) {
+        float total = 0f;
+        for (int i = 2; i < points.length; i += 2) {
+            total += (float) Math.hypot(points[i] - points[i - 2], points[i + 1] - points[i - 1]);
+        }
+        return total;
+    }
+
+    // moves every vehicle; returns true when a vehicle should honk: on the frame it first has to
+    // brake because the player is in front of it, or first touches the player
+    public boolean update(float delta, Player player) {
+        playerBox.set(player.getHitbox().getX(player.getX()), player.getHitbox().getY(player.getY()),
+            player.getHitbox().getWidth(), player.getHitbox().getHeight());
+
+        boolean honk = false;
+        for (int i = 0; i < lanes.size(); i++) {
+            TrafficLane lane = lanes.get(i);
+            ArrayList<Vehicle> vehicles = vehiclesByLane.get(i);
+
+            // vehicles[0] is the one furthest along; each one keeps its distance from the one ahead
+            for (int v = 0; v < vehicles.size(); v++) {
+                Vehicle vehicle = vehicles.get(v);
+                boolean playerInFront = vehicle.frontArea(front).overlaps(playerBox);
+                if (playerInFront) {
+                    if (brakingForPlayer.add(vehicle)) honk = true;   // just started braking for the player
+                } else {
+                    brakingForPlayer.remove(vehicle);
+                }
+
+                boolean blocked = playerInFront;
+                if (v > 0) {
+                    Vehicle ahead = vehicles.get(v - 1);
+                    float gap = (ahead.getDistance() - ahead.getLength() / 2f)
+                        - (vehicle.getDistance() + vehicle.getLength() / 2f);
+                    if (gap < MIN_GAP) blocked = true;
+                }
+
+                if (!vehicle.update(delta, blocked)) {
+                    vehicles.remove(v);
+                    touchingPlayer.remove(vehicle);
+                    brakingForPlayer.remove(vehicle);
+                    v--;
+                    continue;
+                }
+
+                if (CollisionSystem.overlaps(vehicle, player)) {
+                    if (touchingPlayer.add(vehicle)) {
+                        honk = true;
+                        Gdx.app.log("Traffic", "A vehicle hit the player");
+                    }
+                } else {
+                    touchingPlayer.remove(vehicle);
+                }
+            }
+
+            spawnTimers.set(i, spawnTimers.get(i) - delta);
+            if (spawnTimers.get(i) <= 0f && canSpawn(lane, vehicles)) {
+                vehicles.add(randomVehicle(lane, 0f));
+                spawnTimers.set(i, lane.getSpawnInterval());
+            }
+        }
+        return honk;
+    }
+
+    // room at the start of the lane, and not too many vehicles
+    private boolean canSpawn(TrafficLane lane, ArrayList<Vehicle> vehicles) {
+        if (vehicles.size() >= lane.getMaxVehicles()) return false;
+        if (vehicles.isEmpty()) return true;
+        Vehicle last = vehicles.get(vehicles.size() - 1);
+        return last.getDistance() - last.getLength() / 2f > 96f + MIN_GAP;  // 96 = longest vehicle half-length, rounded up
+    }
+
+    // call between batch.begin() and batch.end(), with the world camera
+    public void draw(SpriteBatch batch) {
+        for (ArrayList<Vehicle> vehicles : vehiclesByLane) {
+            for (Vehicle vehicle : vehicles) vehicle.draw(batch, art);
+        }
+    }
+
+    // lanes in yellow for debug mode; call between shape.begin(Line) and shape.end()
+    public void drawDebug(ShapeRenderer shape) {
+        shape.setColor(Color.YELLOW);
+        for (TrafficLane lane : lanes) lane.drawDebug(shape);
+    }
+
+    public void dispose() {
+        art.dispose();
+    }
+
+    private static List<VehicleType> readTypes(Object value) {
+        ArrayList<VehicleType> types = new ArrayList<>();
+        if (value != null) {
+            for (String name : value.toString().split(",")) {
+                VehicleType type = VehicleType.fromName(name);
+                if (type != null) types.add(type);
+            }
+        }
+        if (types.isEmpty()) {
+            for (VehicleType type : VehicleType.values()) types.add(type);
+        }
+        return types;
+    }
+
+    private static float readFloat(Object value, float fallback) {
+        if (value == null) return fallback;
+        if (value instanceof Number) return ((Number) value).floatValue();
+        try {
+            return Float.parseFloat(value.toString().trim());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+}

@@ -7,6 +7,7 @@ import com.DiceGoddess.UntilClass.collision.Hitbox;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.math.Rectangle;
 import java.util.ArrayList;
 import com.DiceGoddess.UntilClass.world.Building;
 
@@ -31,6 +32,18 @@ public class Player implements Collidable {
     private float staminaRecovery = 15f;
 
     private Hitbox hitbox;
+
+    private boolean moving = false;   // pressing a movement key this frame
+
+    // ground slowdown (water etc.), set by the game each frame; 1 = normal speed
+    private float terrainSpeedMultiplier = 1f;
+
+    // where the feet touch the ground. The sprite is drawn from (x - 16, y - 16), so its bottom
+    // edge (the feet) is 16 below y. Only used for ground effects like water, not for collision.
+    private static final float FEET_WIDTH = 20f;
+    private static final float FEET_HEIGHT = 8f;
+    private static final float FEET_OFFSET_Y = -16f;
+    private final Rectangle feetBounds = new Rectangle();
 
     public float getCoreX() {
         return getX() + 16f;
@@ -59,6 +72,7 @@ public class Player implements Collidable {
         if (Gdx.input.isKeyPressed(Input.Keys.D)) moveX += 1;
 
         boolean moving = moveX != 0 || moveY != 0;
+        this.moving = moving;
 
         boolean shiftPressed =
             Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT) ||
@@ -118,6 +132,8 @@ public class Player implements Collidable {
                 currentSpeed *= 1.5f;
             }
 
+            currentSpeed *= terrainSpeedMultiplier;
+
             float movementX = moveX * currentSpeed * delta;
             float movementY = moveY * currentSpeed * delta;
 
@@ -171,6 +187,10 @@ public class Player implements Collidable {
         return exhaustionLocked;
     }
 
+    public boolean isMoving() {
+        return moving;
+    }
+
     public float getX() {
         return x;
     }
@@ -189,5 +209,15 @@ public class Player implements Collidable {
 
     public Hitbox getHitbox() {
         return hitbox;
+    }
+
+    // the feet area in game units (the same Rectangle is reused, so don't keep it)
+    public Rectangle getFeetBounds() {
+        return feetBounds.set(getCoreX() - FEET_WIDTH / 2f, y + FEET_OFFSET_Y, FEET_WIDTH, FEET_HEIGHT);
+    }
+
+    // multiplier for the ground under the feet, e.g. 0.55 in shallow water
+    public void setTerrainSpeedMultiplier(float multiplier) {
+        terrainSpeedMultiplier = multiplier;
     }
 }

@@ -23,6 +23,11 @@ import com.badlogic.gdx.maps.objects.RectangleMapObject;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
+import com.DiceGoddess.UntilClass.world.WaterZoneManager;
+import com.DiceGoddess.UntilClass.traffic.TrafficManager;
+import com.DiceGoddess.UntilClass.audio.LoopSound;
+import com.DiceGoddess.UntilClass.audio.SoundEffect;
+import com.DiceGoddess.UntilClass.audio.SoundManager;
 
 
 //yaaa
@@ -132,6 +137,12 @@ public class UntilClassGame extends ApplicationAdapter {
     private MapInteraction currentInteraction;  // the one the player is standing in, or null
     private ShopScreen shopScreen;
     private Texture eKeyTex;  // "press E" picture shown above the player near an interaction
+    private StaminaBar staminaBar;
+    private WaterZoneManager waterZones;   // from the Tiled "water_zones" layer
+    private SplashEffect splash;
+    private boolean playerInWater = false;
+    private TrafficManager traffic;        // vehicles on the Tiled "traffic" lanes
+    private SoundManager sound;            // all sound effects and loops
     private float scrollAmount = 0f;  // wheel movement since last frame, filled in by the input listener
     private float frameScroll = 0f;   // wheel movement for this frame (+ = scrolled down / toward you)
     private static final float MAP_SCROLL_ZOOM = 1.15f;  // how much one wheel notch zooms the full map
@@ -213,6 +224,10 @@ public class UntilClassGame extends ApplicationAdapter {
         addSolidTileLayer("fences");
 
         loadMapInteractions();
+        waterZones = new WaterZoneManager(map, 2f);   // the map is drawn at 2x scale
+        splash = new SplashEffect();
+        traffic = new TrafficManager(map, 2f);
+        sound = new SoundManager();
 
         world = new World();
 
@@ -347,6 +362,7 @@ public class UntilClassGame extends ApplicationAdapter {
         shopScreen = new ShopScreen(gameState);
         eKeyTex = new Texture("ui/e_key.png");
         eKeyTex.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        staminaBar = new StaminaBar();
 
         camera.update();
 
@@ -558,6 +574,10 @@ public class UntilClassGame extends ApplicationAdapter {
     public void render() {
         float delta = Gdx.graphics.getDeltaTime();
 
+        // sounds: runs cooldowns and fades loops. Runs before the menu screens return, so a loop that
+        // nothing asks for anymore (e.g. water while paused) fades out on its own.
+        sound.update(delta);
+
         // take this frame's wheel movement (every frame, so scrolling on menus does not pile up)
         frameScroll = scrollAmount;
         scrollAmount = 0f;
@@ -757,7 +777,22 @@ public class UntilClassGame extends ApplicationAdapter {
                 dialogueManager.closeDialogue();
             }
         } else if (!showFullMap && !arrivalTriggered) {
+            // water under the feet slows the player down
+            player.setTerrainSpeedMultiplier(waterZones.speedMultiplierAt(player.getFeetBounds()));
             player.update(delta, wall, world.getBuildings(), solids);
+            playerInWater = waterZones.isInWater(player.getFeetBounds());
+            if (playerInWater) {
+                sound.requestLoop(LoopSound.WATER);   // splash, once per step into the water
+                // after the splash has finished: steps in water, while walking
+                if (sound.isFinished(LoopSound.WATER) && player.isMoving()) {
+                    sound.requestLoop(LoopSound.WATER_STEPS);
+                }
+            }
+
+            if (traffic.update(delta, player)) {
+                sound.play(SoundEffect.CAR_HORN);     // a car had to brake for the player, or bumped them
+                // TODO: push back + risk log, once the risk log exists
+            }
 
             currentInteraction = findCurrentInteraction();
             if (currentInteraction != null) {
@@ -871,7 +906,12 @@ public class UntilClassGame extends ApplicationAdapter {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
+        traffic.draw(batch);
         batch.draw(frame, player.getX() - 16 + (flip ? 64 : 0), player.getY() - 16, flip ? -64 : 64, 64);
+        if (playerInWater) {
+            splash.update(delta);
+            splash.draw(batch, player.getCoreX(), player.getFeetBounds().y);
+        }
         batch.end();
 
         // roofs etc. (layers with drawAbove = true) go over the player
@@ -898,6 +938,12 @@ public class UntilClassGame extends ApplicationAdapter {
                 player.getCoreX(),
                 player.getCoreY()
             );
+
+            // water zones and the feet area
+            waterZones.drawDebug(shape);
+            traffic.drawDebug(shape);
+            Rectangle feet = player.getFeetBounds();
+            shape.rect(feet.x, feet.y, feet.width, feet.height);
 
             shape.end();
 
@@ -944,7 +990,7 @@ public class UntilClassGame extends ApplicationAdapter {
             drawDebugInfo();
         }
 
-        StaminaBar.draw(shape, player);
+        staminaBar.draw(batch, shape, player);
 
         if (showFullMap) {
             drawFullMap();
@@ -1385,6 +1431,10 @@ public class UntilClassGame extends ApplicationAdapter {
         clockFont.dispose();
         shopScreen.dispose();
         eKeyTex.dispose();
+        staminaBar.dispose();
+        splash.dispose();
+        traffic.dispose();
+        sound.dispose();
         girlIndicator.dispose();
         boyIndicator.dispose();
         if (pauseSnapshot != null) pauseSnapshot.dispose();
