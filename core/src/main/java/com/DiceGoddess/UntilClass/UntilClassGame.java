@@ -46,6 +46,8 @@ import com.DiceGoddess.UntilClass.interaction.TestInteractable;
 import com.DiceGoddess.UntilClass.dialogue.DialogueManager;
 import com.DiceGoddess.UntilClass.interaction.TileTrigger;
 import com.DiceGoddess.UntilClass.interaction.TileTriggerManager;
+import com.DiceGoddess.UntilClass.interaction.MapInteraction;
+import com.DiceGoddess.UntilClass.shop.ShopScreen;
 
 public class UntilClassGame extends ApplicationAdapter {
 
@@ -110,7 +112,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private float mapWidth;
     private float mapHeight;
 
-    private static final float MAP_MIN_ZOOM = 0.25f;
+    private static final float MAP_MIN_ZOOM = 0.9f;
     private static final float MAP_MAX_ZOOM = 8.0f;
     private static final float MAP_PAN_SPEED = 1000f;
     private TitleMenu titleMenu;
@@ -126,6 +128,18 @@ public class UntilClassGame extends ApplicationAdapter {
     private Texture pauseSnapshot;  // picture of the game, shown behind the pause menu
     private BitmapFont clockFont;   // pixel font for the clock beside the minimap
     private Texture girlIndicator, boyIndicator;  // map markers for the player (pointy end is the top)
+    private ArrayList<MapInteraction> mapInteractions = new ArrayList<>(); // from the Tiled "interactions" layer
+    private MapInteraction currentInteraction;  // the one the player is standing in, or null
+    private ShopScreen shopScreen;
+    private Texture eKeyTex;  // "press E" picture shown above the player near an interaction
+    private float scrollAmount = 0f;  // wheel movement since last frame, filled in by the input listener
+    private float frameScroll = 0f;   // wheel movement for this frame (+ = scrolled down / toward you)
+    private static final float MAP_SCROLL_ZOOM = 1.15f;  // how much one wheel notch zooms the full map
+    // player icon on the full map
+    private static final float MAP_TILE_WORLD = 64f;         // one Tiled tile (32 px) drawn at 2x
+    private static final float MAP_INDICATOR_TILES = 3f;     // icon width in tiles (it shrinks with the map as you zoom out)
+    private static final float MAP_INDICATOR_ZOOM = 1.8f;    // zooming IN past this: icon stops getting bigger
+    private static final float MAP_INDICATOR_STOP_ZOOM = 4f; // zooming OUT past this: icon stops getting smaller (must be bigger than MAP_INDICATOR_ZOOM)
 
     @Override
     public void create() {
@@ -197,6 +211,8 @@ public class UntilClassGame extends ApplicationAdapter {
         // Every tile on the "fences" layer is solid, even though the map has a Collision layer.
         // Tiles next to each other in a row are joined into one wall.
         addSolidTileLayer("fences");
+
+        loadMapInteractions();
 
         world = new World();
 
@@ -319,6 +335,19 @@ public class UntilClassGame extends ApplicationAdapter {
         clockFont = gen.generateFont(p);
         gen.dispose();
 
+        // libGDX only reports the mouse wheel as an event, so remember it for this frame
+        Gdx.input.setInputProcessor(new com.badlogic.gdx.InputAdapter() {
+            @Override
+            public boolean scrolled(float amountX, float amountY) {
+                scrollAmount += amountY;
+                return true;
+            }
+        });
+
+        shopScreen = new ShopScreen(gameState);
+        eKeyTex = new Texture("ui/e_key.png");
+        eKeyTex.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+
         camera.update();
 
 
@@ -409,6 +438,76 @@ public class UntilClassGame extends ApplicationAdapter {
         }
     }
 
+    // Reads rectangles from the object layer named "interactions" (any capitalisation).
+    // Each one has the properties type (e.g. "shop") and shop_id (e.g. "sari_1").
+    private void loadMapInteractions() {
+        MapLayer layer = null;
+        for (MapLayer l : map.getLayers()) {
+            if (l.getName().equalsIgnoreCase("interactions")) {
+                layer = l;
+                break;
+            }
+        }
+
+        if (layer == null) {
+            Gdx.app.log("Map", "No interactions object layer");
+            return;
+        }
+
+        for (MapObject obj : layer.getObjects()) {
+            if (!(obj instanceof RectangleMapObject)) continue;
+            Rectangle r = ((RectangleMapObject) obj).getRectangle();
+            if (r.width <= 0 || r.height <= 0) continue; // skip accidental point clicks (no size)
+
+            String type = obj.getProperties().get("type", "", String.class);
+            String shopId = obj.getProperties().get("shop_id", "", String.class);
+
+            // the map is drawn at 2x scale
+            Rectangle area = new Rectangle(r.x * 2f, r.y * 2f, r.width * 2f, r.height * 2f);
+            mapInteractions.add(new MapInteraction(area, type, shopId));
+        }
+
+        Gdx.app.log("Map", "Interactions: " + mapInteractions.size() + " rectangles");
+    }
+
+    // which interaction rectangle the player's hitbox is touching (null if none)
+    private MapInteraction findCurrentInteraction() {
+        float hx = player.getHitbox().getX(player.getX());
+        float hy = player.getHitbox().getY(player.getY());
+        float hw = player.getHitbox().getWidth();
+        float hh = player.getHitbox().getHeight();
+
+        for (MapInteraction mi : mapInteractions) {
+            Rectangle a = mi.area;
+            if (hx < a.x + a.width && hx + hw > a.x && hy < a.y + a.height && hy + hh > a.y) {
+                return mi;
+            }
+        }
+        return null;
+    }
+
+    // what pressing E does for each interaction type
+    private void useInteraction(MapInteraction mi) {
+        if (mi.type.equalsIgnoreCase("shop")) {
+            shopScreen.open(mi.shopId);
+        } else {
+            Gdx.app.log("Interaction", "No action for type '" + mi.type + "'");
+        }
+    }
+
+    // E key picture floating above the player's head (drawn in world space, over every map layer)
+    private void drawMapInteractionPrompt() {
+        if (currentInteraction == null || shopScreen.isOpen() || showFullMap) return;
+
+        float w = eKeyTex.getWidth() * 2f;   // 2x, same as the map
+        float h = eKeyTex.getHeight() * 2f;
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        batch.draw(eKeyTex, Math.round(player.getCoreX() - w / 2f), Math.round(player.getY() + 52f), w, h);
+        batch.end();
+    }
+
     private TextureRegion loadFrame(String name) {
         Texture t = new Texture("sprites/" + name + ".png");
         t.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
@@ -452,11 +551,16 @@ public class UntilClassGame extends ApplicationAdapter {
         if (advisoryScreen != null) advisoryScreen.resize(width, height);
         if (goBagScreen != null) goBagScreen.resize(width, height);
         if (pauseMenu != null) pauseMenu.resize(width, height);
+        if (shopScreen != null) shopScreen.resize(width, height);
     }
 
     @Override
     public void render() {
         float delta = Gdx.graphics.getDeltaTime();
+
+        // take this frame's wheel movement (every frame, so scrolling on menus does not pile up)
+        frameScroll = scrollAmount;
+        scrollAmount = 0f;
 
         if (onTitle) {
             int choice = titleMenu.render(delta);
@@ -572,6 +676,11 @@ public class UntilClassGame extends ApplicationAdapter {
             float deltaTime = Gdx.graphics.getDeltaTime();
             float panAmount = MAP_PAN_SPEED * mapCamera.zoom * deltaTime;
 
+            // V = jump back to the player
+            if (Gdx.input.isKeyJustPressed(Input.Keys.V)) {
+                mapCamera.position.set(player.getCoreX(), player.getCoreY(), 0);
+            }
+
             if (Gdx.input.isKeyPressed(Input.Keys.A)) {
                 mapCamera.position.x -= panAmount;
             }
@@ -594,6 +703,8 @@ public class UntilClassGame extends ApplicationAdapter {
             if (Gdx.input.isKeyPressed(Input.Keys.MINUS)) {
                 mapCamera.zoom += zoomSpeed;
             }
+
+            handleFullMapMouse();
 
             mapCamera.zoom = Math.max(
                 MAP_MIN_ZOOM,
@@ -635,13 +746,28 @@ public class UntilClassGame extends ApplicationAdapter {
         ScreenUtils.clear(0.1f, 0.1f, 0.1f, 1);
 
 
-        if (dialogueManager.isActive()) {
+        // true while the shop was open at the start of this frame, so the Esc that closes it
+        // does not also open the pause menu
+        boolean shopWasOpen = shopScreen.isOpen();
+
+        if (shopWasOpen) {
+            shopScreen.update(delta);  // player is frozen while shopping; E or Esc closes it
+        } else if (dialogueManager.isActive()) {
             if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.E)) {
                 dialogueManager.closeDialogue();
             }
         } else if (!showFullMap && !arrivalTriggered) {
             player.update(delta, wall, world.getBuildings(), solids);
-            interactionManager.update(player);
+
+            currentInteraction = findCurrentInteraction();
+            if (currentInteraction != null) {
+                // standing in a map interaction: E uses it (and not the old test interactables)
+                if (Gdx.input.isKeyJustPressed(Input.Keys.E)) {
+                    useInteraction(currentInteraction);
+                }
+            } else {
+                interactionManager.update(player);
+            }
             tileTriggerManager.update(player);
 
             checkSchoolArrival();
@@ -722,6 +848,7 @@ public class UntilClassGame extends ApplicationAdapter {
         if (Gdx.input.isKeyPressed(com.badlogic.gdx.Input.Keys.D)) dx += 1;
         if (Gdx.input.isKeyPressed(com.badlogic.gdx.Input.Keys.W)) dy += 1;
         if (Gdx.input.isKeyPressed(com.badlogic.gdx.Input.Keys.S)) dy -= 1;
+        if (shopWasOpen) { dx = 0; dy = 0; }  // WASD moves the shop cursor, not the player
 
         boolean moving = (dx != 0 || dy != 0);
         if (moving) {
@@ -751,6 +878,8 @@ public class UntilClassGame extends ApplicationAdapter {
         if (abovePlayerLayers.length > 0) {
             mapRenderer.render(abovePlayerLayers);
         }
+
+        drawMapInteractionPrompt();
 
 
         if (debugMode) {
@@ -821,9 +950,10 @@ public class UntilClassGame extends ApplicationAdapter {
             drawFullMap();
         }
         drawArrivalOverlay();
+        shopScreen.draw();
 
         // Escape opens the pause menu (checked last, so the whole frame is already drawn)
-        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+        if (!shopWasOpen && Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
             pauseGame();
         }
     }
@@ -891,8 +1021,6 @@ public class UntilClassGame extends ApplicationAdapter {
             System.out.println(arrivalMessage);
         }
     }
-
-
 
 
     private void drawInteractionPrompt() {
@@ -967,6 +1095,49 @@ public class UntilClassGame extends ApplicationAdapter {
         );
 
         batch.end();
+    }
+
+    // Full map mouse controls:
+    //  scroll wheel        = zoom in/out, toward whatever is under the cursor
+    //  hold left button    = drag the map around
+    private void handleFullMapMouse() {
+        // same panel as drawFullMap(): 80% of the screen, centered
+        float screenW = Gdx.graphics.getWidth();
+        float screenH = Gdx.graphics.getHeight();
+        float panelW = screenW * 0.8f;
+        float panelH = screenH * 0.8f;
+        float panelX = (screenW - panelW) / 2f;
+        float panelY = (screenH - panelH) / 2f;
+
+        // cursor position measured from the middle of the map panel (y up)
+        float fromMidX = Gdx.input.getX() - panelX - panelW / 2f;
+        float fromMidY = (screenH - Gdx.input.getY()) - panelY - panelH / 2f;
+
+        // how many world units one screen pixel covers at the current zoom
+        float unitsPerPixelX = VIRTUAL_WIDTH * mapCamera.zoom / panelW;
+        float unitsPerPixelY = VIRTUAL_HEIGHT * mapCamera.zoom / panelH;
+
+        // drag: move the map with the cursor (screen y goes down, world y goes up)
+        if (Gdx.input.isButtonPressed(Input.Buttons.LEFT)) {
+            mapCamera.position.x -= Gdx.input.getDeltaX() * unitsPerPixelX;
+            mapCamera.position.y += Gdx.input.getDeltaY() * unitsPerPixelY;
+        }
+
+        if (frameScroll != 0f) {
+            // the map point under the cursor before zooming
+            float worldX = mapCamera.position.x + fromMidX * unitsPerPixelX;
+            float worldY = mapCamera.position.y + fromMidY * unitsPerPixelY;
+
+            // wheel down = zoom out, wheel up = zoom in (same limits as the + / - keys)
+            float maxZoom = Math.min(MAP_MAX_ZOOM, Math.min(mapWidth / VIRTUAL_WIDTH, mapHeight / VIRTUAL_HEIGHT));
+            float minZoom = Math.min(MAP_MIN_ZOOM, maxZoom);
+            float newZoom = mapCamera.zoom * (float) Math.pow(MAP_SCROLL_ZOOM, frameScroll);
+            mapCamera.zoom = Math.max(minZoom, Math.min(maxZoom, newZoom));
+
+            // move the camera so that same point stays under the cursor
+            mapCamera.position.x = worldX - fromMidX * VIRTUAL_WIDTH * mapCamera.zoom / panelW;
+            mapCamera.position.y = worldY - fromMidY * VIRTUAL_HEIGHT * mapCamera.zoom / panelH;
+        }
     }
 
     private void drawFullMap() {
@@ -1047,8 +1218,12 @@ public class UntilClassGame extends ApplicationAdapter {
 
         // player indicator (always shown, does not blink)
         Gdx.gl.glViewport((int) panelX, (int) panelY, (int) panelWidth, (int) panelHeight);
-        // scale with the map: 2x at the default zoom (3), bigger when zoomed in, smaller when zoomed out
-        drawPlayerIndicator(mapCamera, panelX, panelY, panelWidth, panelHeight, 2f * 3f / mapCamera.zoom);
+        // The icon is MAP_INDICATOR_TILES tiles wide, so it shrinks with the map as you zoom out.
+        // Zoomed in past MAP_INDICATOR_ZOOM it stops growing; zoomed out past MAP_INDICATOR_STOP_ZOOM it stops shrinking.
+        float clampedZoom = MathUtils.clamp(mapCamera.zoom, MAP_INDICATOR_ZOOM, Math.max(MAP_INDICATOR_ZOOM, MAP_INDICATOR_STOP_ZOOM));
+        float tileOnScreen = MAP_TILE_WORLD * panelWidth / (VIRTUAL_WIDTH * clampedZoom);
+        float indicatorScale = MAP_INDICATOR_TILES * tileOnScreen / girlIndicator.getWidth();
+        drawPlayerIndicator(mapCamera, panelX, panelY, panelWidth, panelHeight, indicatorScale);
         Gdx.gl.glViewport(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
     }
 
@@ -1208,6 +1383,8 @@ public class UntilClassGame extends ApplicationAdapter {
         goBagScreen.dispose();
         pauseMenu.dispose();
         clockFont.dispose();
+        shopScreen.dispose();
+        eKeyTex.dispose();
         girlIndicator.dispose();
         boyIndicator.dispose();
         if (pauseSnapshot != null) pauseSnapshot.dispose();
