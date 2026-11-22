@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="227" height="180" tilewidth="32" tileheight="32" infinite="0" nextlayerid="50" nextobjectid="1036">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="227" height="180" tilewidth="32" tileheight="32" infinite="0" nextlayerid="50" nextobjectid="1044">
  <tileset firstgid="1" name="placeholder_tiles.aseprite" tilewidth="32" tileheight="32" tilecount="64" columns="8">
   <image source="placeholder_tiles.png" width="256" height="256"/>
  </tileset>
@@ -3486,6 +3486,13 @@
   <object id="1030" x="4516" y="1383" width="19" height="51.6667"/>
   <object id="1031" x="4581" y="1375.33" width="23" height="59"/>
   <object id="1032" x="4706.33" y="1345.67" width="122.667" height="55.3333"/>
+  <object id="1037" x="5289.5" y="868.5" width="47.5" height="20.5"/>
+  <object id="1038" x="5228.33" y="1114.33" width="9.33333" height="35.3333"/>
+  <object id="1039" x="5126" y="1100.67" width="42" height="14.6667"/>
+  <object id="1040" x="4906" y="1107.33" width="13.3333" height="43"/>
+  <object id="1041" x="4493.33" y="1111.67" width="6.33333" height="41.6667"/>
+  <object id="1042" x="2601" y="2165" width="9" height="40"/>
+  <object id="1043" x="2026.67" y="2996" width="14.6667" height="41.3333"/>
  </objectgroup>
  <objectgroup id="48" name="water_zones">
   <object id="888" x="3104" y="2211">
@@ -3532,6 +3539,9 @@
   </object>
   <object id="1002" x="3604.25" y="2915.25">
    <polygon points="0,0 -3.5,-21.25 7.25,-9.75 17.25,-10.5 26.5,-21.25 28.25,-30 32.5,-35.25 57,-35 62,-17.5 70,-12 70,-8.75 4.25,4"/>
+  </object>
+  <object id="1036" x="5243" y="954.667">
+   <polygon points="0,0 -10.3333,15.3333 -9,63 -3,81.6667 15,84.6667 26.6667,102 30,111.667 107,113 114.333,103.333 112.667,31.6667 114.333,4 92.3333,-4.33333 61.6667,-2 11,0.333333"/>
   </object>
  </objectgroup>
  <objectgroup id="47" name="interactions" locked="1">

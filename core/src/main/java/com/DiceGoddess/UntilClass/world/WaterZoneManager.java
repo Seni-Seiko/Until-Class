@@ -14,10 +14,12 @@ import java.util.ArrayList;
 
 // Loads the water shapes from the Tiled object layer "water_zones" and answers
 // "is the player in water, and how slow should they be?"
-// Each shape needs a string property "water" (see WaterType for the allowed values).
+// Each shape can have a string property "water" (see WaterType for the allowed values).
+// Shapes without it count as DEFAULT_TYPE.
 public class WaterZoneManager {
 
     public static final String LAYER_NAME = "water_zones";
+    private static final WaterType DEFAULT_TYPE = WaterType.SHALLOW;
 
     private final ArrayList<WaterZone> zones = new ArrayList<>();
 
@@ -38,7 +40,8 @@ public class WaterZoneManager {
 
         for (MapObject obj : layer.getObjects()) {
             String water = obj.getProperties().get("water", "", String.class);
-            WaterType type = WaterType.fromTiledName(water);
+            // no "water" property (or left empty) = shallow; a typo is still skipped and logged
+            WaterType type = water.trim().isEmpty() ? DEFAULT_TYPE : WaterType.fromTiledName(water);
             if (type == null) {
                 Gdx.app.log("Map", LAYER_NAME + ": skipped object id " + obj.getProperties().get("id") + ", unknown water value '" + water + "'");
                 continue;
