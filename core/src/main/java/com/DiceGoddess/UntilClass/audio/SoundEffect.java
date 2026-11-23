@@ -2,8 +2,9 @@ package com.DiceGoddess.UntilClass.audio;
 
 // Short one-shot sounds. To add one: put the file in assets/audio/sfx/ and add a line here.
 public enum SoundEffect {
-    //        file                          volume  cooldown (seconds before it can play again)
-    CAR_HORN("audio/sfx/car_horn1.mp3",     0.7f,   3f);
+    //            file                              volume  cooldown (seconds before it can play again)
+    CAR_HORN(     "audio/sfx/car_horn1.mp3",        0.7f,   3f),
+    BUTTON_PRESS( "audio/sfx/button_press1.mp3",    0.8f,   0.05f);   // main menu buttons
 
     private final String path;
     private final float volume;

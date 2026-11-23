@@ -35,7 +35,12 @@ public class Rain {
 
     // call between shape.begin(Line) and shape.end()
     public void draw(ShapeRenderer shape) {
-        shape.setColor(0.8f, 0.9f, 1f, 0.45f);
+        draw(shape, 1f);
+    }
+
+    // amount = how much rain shows, 0 (none) to 1 (normal); used to fade the rain in
+    public void draw(ShapeRenderer shape, float amount) {
+        shape.setColor(0.8f, 0.9f, 1f, 0.45f * amount);
         for (int i = 0; i < x.length; i++) {
             shape.line(x[i], y[i], x[i] + length[i] * 0.1f, y[i] + length[i]);
         }

@@ -38,7 +38,8 @@ public class TitleMenu {
     private ExtendViewport viewport;  // fills the whole window, so there are no black bars
     private SpriteBatch batch;
     private ShapeRenderer shape;
-    private Texture bg, logo, arrow, waveTex;
+    private Texture logo, arrow, waveTex;
+    private TitleBackground titleBackground;  // animated sunny -> cloudy -> rainy background (title only)
     private TextureRegion[] waveFrames;
     private BitmapFont font;
     private Rain rain;
@@ -64,7 +65,6 @@ public class TitleMenu {
         batch = new SpriteBatch();
         shape = new ShapeRenderer();
 
-        bg = loadTexture("ui/title_bg.png");
         logo = loadTexture("ui/logo.png");
         arrow = loadTexture("ui/arrow.png");
         waveTex = loadTexture("ui/wave.png");
@@ -163,16 +163,25 @@ public class TitleMenu {
         float worldW = viewport.getWorldWidth();
         float worldH = viewport.getWorldHeight();
 
-        // background (no blending, so it is always fully solid)
-        batch.disableBlending();
-        batch.begin();
+        // background
         if (background != null) {
+            // pause menu: the game picture (no blending, so it is always fully solid)
+            batch.disableBlending();
+            batch.begin();
             batch.draw(background, 0, 0, worldW, worldH);
+            batch.end();
+            batch.enableBlending();
         } else {
-            batch.draw(bg, 0, 0, worldW, worldH);
+            // title: animated weather background (needs blending for the fades).
+            // Made the first time the title is drawn, so the pause menu never loads its pictures.
+            if (titleBackground == null) {
+                titleBackground = new TitleBackground();
+                titleBackground.reset();
+            }
+            batch.begin();
+            titleBackground.render(batch, delta, worldW, worldH);
+            batch.end();
         }
-        batch.end();
-        batch.enableBlending();
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -185,19 +194,24 @@ public class TitleMenu {
             shape.end();
         }
 
-        // rain
-        shape.begin(ShapeRenderer.ShapeType.Line);
-        rain.draw(shape);
-        shape.end();
+        // rain: on the title it fades in together with the rainy background, in the pause menu it is always on
+        float rainAmount = background != null ? 1f : titleBackground.getRainAmount();
+        if (rainAmount > 0f) {
+            shape.begin(ShapeRenderer.ShapeType.Line);
+            rain.draw(shape, rainAmount);
+            shape.end();
+        }
 
         batch.begin();
 
-        // waves along the bottom
-        TextureRegion frame = waveFrames[(int) (stateTime / 0.2f) % WAVE_FRAMES];
-        float waveW = frame.getRegionWidth() * WAVE_SCALE;
-        float waveH = frame.getRegionHeight() * WAVE_SCALE;
-        for (float wx = 0; wx < worldW; wx += waveW) {
-            batch.draw(frame, wx, 0, waveW, waveH);
+        // waves along the bottom (pause menu only; the title background has its own water)
+        if (background != null) {
+            TextureRegion frame = waveFrames[(int) (stateTime / 0.2f) % WAVE_FRAMES];
+            float waveW = frame.getRegionWidth() * WAVE_SCALE;
+            float waveH = frame.getRegionHeight() * WAVE_SCALE;
+            for (float wx = 0; wx < worldW; wx += waveW) {
+                batch.draw(frame, wx, 0, waveW, waveH);
+            }
         }
 
         // logo
@@ -241,7 +255,7 @@ public class TitleMenu {
     public void dispose() {
         batch.dispose();
         shape.dispose();
-        bg.dispose();
+        if (titleBackground != null) titleBackground.dispose();
         logo.dispose();
         arrow.dispose();
         waveTex.dispose();

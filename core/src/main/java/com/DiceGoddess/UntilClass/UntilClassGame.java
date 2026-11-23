@@ -583,7 +583,9 @@ public class UntilClassGame extends ApplicationAdapter {
         scrollAmount = 0f;
 
         if (onTitle) {
+            sound.requestLoop(LoopSound.MENU_MUSIC);   // music while on the title screen
             int choice = titleMenu.render(delta);
+            if (choice != -1) sound.play(SoundEffect.BUTTON_PRESS);   // any main menu button chosen
             if (choice == 0) {                       // NEW GAME: show the weather advisory
                 onTitle = false;
                 onAdvisory = true;
@@ -625,6 +627,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
         // pause menu: the game is frozen while it is open
         if (paused) {
+            sound.requestLoop(LoopSound.MENU_MUSIC);   // music while the pause menu is open
             int choice = pauseMenu.render(delta);
             if (choice == 0 || Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) paused = false; // RESUME GAME
             // choice 1 is OPTIONS: nothing there yet

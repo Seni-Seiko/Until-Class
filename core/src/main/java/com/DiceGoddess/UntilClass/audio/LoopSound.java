@@ -8,7 +8,8 @@ package com.DiceGoddess.UntilClass.audio;
 public enum LoopSound {
     //           file                                volume  repeat
     WATER(       "audio/sfx/water_fall.mp3",         0.5f,   false),  // once per step into the water
-    WATER_STEPS( "audio/sfx/walking_on_water.mp3",   0.5f,   true);   // loops while walking in water, after WATER
+    WATER_STEPS( "audio/sfx/walking_on_water.mp3",   0.5f,   true),   // loops while walking in water, after WATER
+    MENU_MUSIC(  "audio/sfx/bg_music_1.mp3",         0.6f,   true);   // title screen and pause menu
 
     private final String path;
     private final float volume;
