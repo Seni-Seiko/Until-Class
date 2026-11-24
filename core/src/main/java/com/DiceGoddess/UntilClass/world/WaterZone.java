@@ -29,6 +29,16 @@ public class WaterZone {
         return type;
     }
 
+    // box around the whole shape
+    public Rectangle getBounds() {
+        return bounds;
+    }
+
+    // is this point inside the shape?
+    public boolean contains(float x, float y) {
+        return polygon.contains(x, y);
+    }
+
     // true if the rectangle touches this shape at all
     public boolean overlaps(Rectangle r) {
         if (!bounds.overlaps(r)) return false;

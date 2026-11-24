@@ -24,8 +24,12 @@ prompt: Use the map (M) to find a safe way to school.
 Lily: Which way is school?
 Andrew: ...Let me check the map.
 
-# day3_map_water
+# day3_map_flood
 Lily: Kuya, stop! Mom said not to go in!
+Andrew: ...You're right. We don't know how deep it is. Let's find another way.
+
+# day3_map_slip
+Lily: Kuya! The road's too slippery to run!
 
 # day3_map_sprint
 Lily: Careful what you wish for, huh. I wanted to see new roads...

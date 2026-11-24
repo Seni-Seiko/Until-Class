@@ -47,6 +47,8 @@ public class TrafficManager {
     private final HashSet<Vehicle> touchingPlayer = new HashSet<>();
     private final HashSet<Vehicle> brakingForPlayer = new HashSet<>();
     private Vehicle lastHit;
+    private static final float WET_ROAD_BRAKING = 0.5f;   // on wet roads cars notice the player this much later
+    private float lookAhead = Vehicle.LOOK_AHEAD;          // how far ahead cars check for the player today
     private final Rectangle front = new Rectangle();
     private final Rectangle playerBox = new Rectangle();
 
@@ -139,7 +141,7 @@ public class TrafficManager {
             // vehicles[0] is the one furthest along; each one keeps its distance from the one ahead
             for (int v = 0; v < vehicles.size(); v++) {
                 Vehicle vehicle = vehicles.get(v);
-                boolean playerInFront = vehicle.frontArea(front).overlaps(playerBox);
+                boolean playerInFront = vehicle.frontArea(front, lookAhead).overlaps(playerBox);
                 if (playerInFront) {
                     if (brakingForPlayer.add(vehicle)) honk = true;   // just started braking for the player
                 } else {
@@ -182,6 +184,11 @@ public class TrafficManager {
         }
         if (hit) return TrafficEvent.HIT;
         return honk ? TrafficEvent.HONK : TrafficEvent.NONE;
+    }
+
+    // wet roads (rain): cars brake later, so stepping in front of one is more dangerous
+    public void setWetRoads(boolean wet) {
+        lookAhead = Vehicle.LOOK_AHEAD * (wet ? WET_ROAD_BRAKING : 1f);
     }
 
     // the vehicle from the last HIT

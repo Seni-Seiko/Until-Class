@@ -4,10 +4,12 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.utils.Align;
 
@@ -17,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 // Pop-up lines during gameplay ("Kuya! Watch the cars!"): the speaker's head and their words at the
-// bottom of the screen, no box behind them. The player keeps walking. Each line goes away by itself,
+// bottom of the screen, on a see-through dark box. The player keeps walking. Each line goes away by itself,
 // or with SPACE. The lines come from scenes like "# day1_map_honk" in the story files.
 //
 // Head picture: assets/ui/<name>_head.png (e.g. lily_head.png). Without one, the cutscene picture is used.
@@ -30,6 +32,7 @@ public class MapTalk {
     private static final float BOTTOM = 24f;              // gap from the bottom of the screen
     private static final float HEAD_SIZE = 80f;           // heads are 80x80
     private static final float GAP = 14f;                 // between the head and the words
+    private static final float BOX_PAD = 12f;             // the box reaches this far past the head and words
     // --------------------------------------------
 
     private final CutsceneScreen portraits;
@@ -86,11 +89,26 @@ public class MapTalk {
     }
 
     // screen-space drawing (0,0 = bottom-left of the window). The font's black outline keeps the words readable.
-    public void draw(SpriteBatch batch, BitmapFont font, float screenW, float screenH) {
+    public void draw(SpriteBatch batch, ShapeRenderer shape, BitmapFont font, float screenW, float screenH) {
         if (current == null) return;
         float x = (screenW - WIDTH) / 2f;
+        Matrix4 screen = new Matrix4().setToOrtho2D(0, 0, screenW, screenH);
 
-        batch.getProjectionMatrix().set(new Matrix4().setToOrtho2D(0, 0, screenW, screenH));
+        // box behind the head and words: see-through black with a yellow line on top
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shape.setProjectionMatrix(screen);
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        float boxX = x - BOX_PAD, boxY = BOTTOM - BOX_PAD;
+        float boxW = WIDTH + BOX_PAD * 2, boxH = HEAD_SIZE + BOX_PAD * 2;
+        shape.setColor(0f, 0f, 0f, 0.7f);
+        shape.rect(boxX, boxY, boxW, boxH);
+        shape.setColor(1f, 0.85f, 0.3f, 1f);
+        shape.rect(boxX, boxY + boxH - 3f, boxW, 3f);
+        shape.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.getProjectionMatrix().set(screen);
         batch.begin();
         batch.setColor(Color.WHITE);
 

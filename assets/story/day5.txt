@@ -31,13 +31,16 @@ goal: home -> day5_ending
 Lily: The neighborhood looks... sad.
 Andrew: Stay close to me.
 
-# day5_map_water
+# day5_map_flood
 Lily: That's definitely not safe.
 Andrew: We're not crossing that. Unless you want leptospirosis.
 
-// not built yet:
-//   branch:  Lily: Another blocked road... / Andrew: Stay away from it.
-//   then:    Lily: Kuya, I don't think we should keep going! / Andrew: You're right. We're going home.
+# day5_map_blocked
+Lily: Another blocked road...
+Andrew: Stay away from it.
+Lily: Kuya, I don't think we should keep going!
+Andrew: You're right. We're going home.
+
 
 # day5_school
 bg: school

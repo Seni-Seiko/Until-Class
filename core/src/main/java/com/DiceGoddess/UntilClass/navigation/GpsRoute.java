@@ -70,7 +70,7 @@ public class GpsRoute {
         MARKER_PICTURES.put("school", "ui/marker_school.png");
     }
 
-    private final NavGrid grid;
+    private NavGrid grid;
     private final ArrayList<Destination> destinations = new ArrayList<>();
     private final Map<String, Texture> icons = new HashMap<>();   // ui/map_<type>.png if it exists
     private final GlyphLayout layout = new GlyphLayout();
@@ -147,6 +147,11 @@ public class GpsRoute {
     public void clear() {
         tracked = null;
         path = new ArrayList<>();
+    }
+
+    // use a different walkable grid (e.g. today's, with the fallen branch blocked)
+    public void setGrid(NavGrid grid) {
+        this.grid = grid;
     }
 
     public Destination getTracked() {

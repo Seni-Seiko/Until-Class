@@ -11,7 +11,7 @@ import com.badlogic.gdx.math.Vector2;
 public class Vehicle implements Collidable {
 
     private static final float MAP_SCALE = 2f;       // pictures are drawn at the map's 2x scale
-    private static final float LOOK_AHEAD = 100f;    // how far ahead it checks for the player and brakes (game units)
+    public static final float LOOK_AHEAD = 100f;     // how far ahead it checks for the player and brakes, on a dry road (game units)
 
     private final VehicleType type;
     private final String color;
@@ -64,14 +64,14 @@ public class Vehicle implements Collidable {
     }
 
     // area just in front of the vehicle, written into out
-    public Rectangle frontArea(Rectangle out) {
+    public Rectangle frontArea(Rectangle out, float lookAhead) {
         float x = getX(), y = getY();
         Hitbox box = getHitbox();
         switch (direction) {
-            case RIGHT: return out.set(x + box.getWidth(), y, LOOK_AHEAD, box.getHeight());
-            case LEFT:  return out.set(x - LOOK_AHEAD, y, LOOK_AHEAD, box.getHeight());
-            case UP:    return out.set(x, y + box.getHeight(), box.getWidth(), LOOK_AHEAD);
-            default:    return out.set(x, y - LOOK_AHEAD, box.getWidth(), LOOK_AHEAD);
+            case RIGHT: return out.set(x + box.getWidth(), y, lookAhead, box.getHeight());
+            case LEFT:  return out.set(x - lookAhead, y, lookAhead, box.getHeight());
+            case UP:    return out.set(x, y + box.getHeight(), box.getWidth(), lookAhead);
+            default:    return out.set(x, y - lookAhead, box.getWidth(), lookAhead);
         }
     }
 

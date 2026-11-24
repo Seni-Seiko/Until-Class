@@ -23,6 +23,16 @@ Andrew: Don't jinx it either.
 # day4_map_sprint
 Lily: Kuya! Not when things are flying around!
 
+# day4_map_blocked
+Lily: Our road's blocked!
+Lily: Can we move the branch?
+Andrew: No. Look at that wire.
+Lily: ...Lola was right.
+Andrew: Another route, then.
+
+# day4_map_slip
+Lily: Kuya! Careful, it's still wet!
+
 // not built yet:
 //   umbrella:    Lily: My umbrella keeps flipping inside out! / Andrew: Close it. Keep your raincoat on.
 //   branch:      Lily: Our road's blocked! / Lily: Can we move the branch? / Andrew: No. Look at that wire. / Resident: Don't get close! Someone already called the barangay.

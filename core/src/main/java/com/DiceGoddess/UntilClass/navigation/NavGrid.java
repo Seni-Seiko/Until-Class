@@ -48,6 +48,36 @@ public class NavGrid {
         }
     }
 
+    // a copy of this grid (to add extra blocked areas without changing the original)
+    public NavGrid copy() {
+        return new NavGrid(this);
+    }
+
+    private NavGrid(NavGrid other) {
+        cols = other.cols;
+        rows = other.rows;
+        blocked = other.blocked.clone();
+    }
+
+    // also treat this area as a wall (e.g. deep floodwater, so a safe route goes around it).
+    // Squares whose middle is inside the polygon, or close to its edge (body size), are blocked.
+    public void block(com.badlogic.gdx.math.Polygon area) {
+        com.badlogic.gdx.math.Rectangle box = area.getBoundingRectangle();
+        int c0 = Math.max(0, (int) ((box.x - BODY_HALF) / CELL));
+        int c1 = Math.min(cols - 1, (int) ((box.x + box.width + BODY_HALF) / CELL));
+        int r0 = Math.max(0, (int) ((box.y - BODY_HALF) / CELL));
+        int r1 = Math.min(rows - 1, (int) ((box.y + box.height + BODY_HALF) / CELL));
+        for (int r = r0; r <= r1; r++) {
+            for (int c = c0; c <= c1; c++) {
+                float cx = (c + 0.5f) * CELL, cy = (r + 0.5f) * CELL;
+                if (area.contains(cx, cy) || area.contains(cx - BODY_HALF, cy) || area.contains(cx + BODY_HALF, cy)
+                    || area.contains(cx, cy - BODY_HALF) || area.contains(cx, cy + BODY_HALF)) {
+                    blocked[r * cols + c] = true;
+                }
+            }
+        }
+    }
+
     // route from (fromX, fromY) to (toX, toY) as corner points, start and end included.
     // Empty list if there is no way there.
     public List<Vector2> findPath(float fromX, float fromY, float toX, float toY) {

@@ -55,7 +55,10 @@ public class Player implements Collidable {
     private static final float SAFE_TIME = 2f;          // seconds after a hit when another hit doesn't count (he blinks)
     private static final float KNOCK_SPEED = 600f;      // how hard he is pushed away (slows down to 0)
     private static final float KNOCK_TIME = 0.3f;       // how long the push lasts
+    private static final float SLIP_STUN_TIME = 0.8f;   // slipping on a wet road: shorter than a car hit
+    private static final float SLIP_STAMINA_LOSS = 15f;
     private float stunTimer = 0f;
+    private boolean slipping = false;   // the current stun is from slipping (not a car)
     private float safeTimer = 0f;
     private float knockTimer = 0f;
     private float knockDirX = 0f, knockDirY = 0f;
@@ -94,6 +97,24 @@ public class Player implements Collidable {
 
     // hit by a vehicle: pushed in the direction (dirX, dirY), stunned, loses stamina, then blinks for a bit
     public void takeHit(float dirX, float dirY) {
+        knockDown(dirX, dirY, KNOCK_TIME, STUN_TIME, SAFE_TIME, HIT_STAMINA_LOSS);
+        slipping = false;
+    }
+
+    // slipped on a wet road: a short stun and a small slide forward (weaker than a car hit)
+    public void slip(float dirX, float dirY) {
+        knockDown(dirX, dirY, KNOCK_TIME * 0.5f, SLIP_STUN_TIME, SLIP_STUN_TIME, SLIP_STAMINA_LOSS);
+        slipping = true;
+    }
+
+    // on the ground from a slip right now (the game shows the slip picture)
+    public boolean isSlipping() {
+        return slipping && stunTimer > 0f;
+    }
+
+    // pushed in the direction (dirX, dirY) for pushTime, can't move for stunTime, other hits don't count
+    // for safeTime, and loses some stamina
+    private void knockDown(float dirX, float dirY, float pushTime, float stunTime, float safeTime, float staminaLoss) {
         float length = (float) Math.sqrt(dirX * dirX + dirY * dirY);
         if (length == 0f) {
             dirY = -1f;   // no direction: push down
@@ -101,11 +122,16 @@ public class Player implements Collidable {
         }
         knockDirX = dirX / length;
         knockDirY = dirY / length;
-        knockTimer = KNOCK_TIME;
-        stunTimer = STUN_TIME;
-        safeTimer = SAFE_TIME;
-        stamina = Math.max(0f, stamina - HIT_STAMINA_LOSS);
+        knockTimer = pushTime;
+        stunTimer = stunTime;
+        safeTimer = safeTime;
+        stamina = Math.max(0f, stamina - staminaLoss);
         wasSprinting = false;
+    }
+
+    // lose stamina from outside (e.g. wading through floodwater)
+    public void drainStamina(float amount) {
+        stamina = Math.max(0f, stamina - amount);
     }
 
     // running with SHIFT right now

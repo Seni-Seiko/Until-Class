@@ -48,6 +48,7 @@ prompt: Get to school before class starts.
 //   start  = gameplay begins      sprint = first time running     store = first time at a store
 //   water  = first step in water  honk   = a car honks at you     hit    = a car hits you
 //   buy    = leaving a shop after buying something
+//   slip   = slipped on a wet road (rainy days)   flood = walked into floodwater   blocked = near a fallen branch
 // Keep them short: 1 to 3 lines.
 // (The tutorial tips "WASD to move" etc. are in TutorialHints.java.)
 

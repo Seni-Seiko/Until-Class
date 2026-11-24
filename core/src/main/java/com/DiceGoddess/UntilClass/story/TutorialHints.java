@@ -38,9 +38,15 @@ public class TutorialHints {
     private static final float SPRINT_TIME = 0.8f;    // sprint this long to finish the SHIFT tip
     private static final float GAP = 0.8f;            // pause before the next tip shows
     private static final float GIVE_UP = 30f;         // a tip goes away after this many seconds anyway
-    private static final float BOX_Y = 140f;          // from the bottom of the screen (above the pop-up lines)
+    private static final float BOX_Y = 150f;          // from the bottom of the screen (above the pop-up lines)
     private static final float SPACE = 10f;           // between words and the key picture
-    private static final float PAD_X = 20f, PAD_Y = 12f;
+    // animation (there is no box, so it moves to catch the eye)
+    private static final float POP_SIZE = 0.4f;       // a new tip starts 40% bigger...
+    private static final float POP_TIME = 0.3f;       // ...and shrinks to normal over this many seconds
+    private static final float BOB_HEIGHT = 5f;       // floats up and down this many pixels
+    private static final float BOB_SPEED = 3f;
+    private static final float PULSE_SPEED = 4f;      // white <-> yellow
+    private static final Color PULSE_COLOR = new Color(1f, 0.85f, 0.25f, 1f);
     // --------------------------------------------
 
     private final Texture[] keys = new Texture[Hint.values().length];
@@ -119,47 +125,47 @@ public class TutorialHints {
         Hint hint = Hint.values()[step];
         Texture key = keys[step];
 
-        // width of: words + key + words
+        // animation (no box): pops in big, then floats up and down and pulses white <-> yellow
+        float pop = 1f + POP_SIZE * Math.max(0f, 1f - shownTime / POP_TIME);
+        float bob = BOB_HEIGHT * (float) Math.sin(shownTime * BOB_SPEED);
+        float pulse = 0.5f + 0.5f * (float) Math.sin(shownTime * PULSE_SPEED);   // 0..1
+        Color color = new Color(Color.WHITE).lerp(PULSE_COLOR, pulse);
+
+        float oldScaleX = font.getData().scaleX, oldScaleY = font.getData().scaleY;
+        font.getData().setScale(oldScaleX * pop, oldScaleY * pop);
+
+        // width of: words + key + words (at the popped size)
+        float space = SPACE * pop;
         float beforeW = textWidth(font, hint.before);
         float afterW = textWidth(font, hint.after);
-        float keyH = key == null ? font.getCapHeight() : hint.keyHeight;
+        float keyH = (key == null ? font.getCapHeight() : hint.keyHeight) * (key == null ? 1f : pop);
         float keyW = key == null ? 0f : key.getWidth() * (keyH / key.getHeight());
         float contentW = beforeW + afterW + keyW;
-        if (key != null && !hint.before.isEmpty()) contentW += SPACE;
-        if (key != null && !hint.after.isEmpty()) contentW += SPACE;
+        if (key != null && !hint.before.isEmpty()) contentW += space;
+        if (key != null && !hint.after.isEmpty()) contentW += space;
 
-        float h = keyH + PAD_Y * 2;
-        float w = contentW + PAD_X * 2;
-        float x = (screenW - w) / 2f;
+        float x = (screenW - contentW) / 2f;
+        float y = BOX_Y + bob;
 
-        Matrix4 screen = new Matrix4().setToOrtho2D(0, 0, screenW, screenH);
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        shape.setProjectionMatrix(screen);
-        shape.begin(ShapeRenderer.ShapeType.Filled);
-        shape.setColor(0f, 0f, 0f, 0.7f);
-        shape.rect(x, BOX_Y, w, h);
-        shape.setColor(1f, 0.85f, 0.3f, 1f);   // yellow line on top
-        shape.rect(x, BOX_Y + h - 3f, w, 3f);
-        shape.end();
-        Gdx.gl.glDisable(GL20.GL_BLEND);
-
-        batch.getProjectionMatrix().set(screen);
+        batch.getProjectionMatrix().set(new Matrix4().setToOrtho2D(0, 0, screenW, screenH));
         batch.begin();
         batch.setColor(Color.WHITE);
-        font.setColor(Color.WHITE);
-        float textY = BOX_Y + PAD_Y + keyH / 2f + font.getCapHeight() / 2f;   // words centred on the key
-        float cx = x + PAD_X;
+        font.setColor(color);
+        float textY = y + keyH / 2f + font.getCapHeight() / 2f;   // words centred on the key
+        float cx = x;
         if (!hint.before.isEmpty()) {
             font.draw(batch, hint.before, cx, textY);
-            cx += beforeW + (key != null ? SPACE : 0f);
+            cx += beforeW + (key != null ? space : 0f);
         }
         if (key != null) {
-            batch.draw(key, cx, BOX_Y + PAD_Y, keyW, keyH);
-            cx += keyW + (!hint.after.isEmpty() ? SPACE : 0f);
+            batch.draw(key, cx, y, keyW, keyH);
+            cx += keyW + (!hint.after.isEmpty() ? space : 0f);
         }
         font.draw(batch, hint.after, cx, textY);
         batch.end();
+
+        font.getData().setScale(oldScaleX, oldScaleY);   // the font is shared: put its size back
+        font.setColor(Color.WHITE);
     }
 
     private float textWidth(BitmapFont font, String text) {

@@ -10,7 +10,8 @@ public enum LoopSound {
     WATER(       "audio/sfx/water_fall.mp3",         0.5f,   false),  // once per step into the water
     WATER_STEPS( "audio/sfx/walking_on_water.mp3",   0.5f,   true),   // loops while walking in water, after WATER
     MENU_MUSIC(  "audio/sfx/bg_music_1.mp3",         0.6f,   true),   // title screen and pause menu
-    MAP_MUSIC(   "audio/music/view_map.wav",         0.6f,   true);   // while the full map (M) is open
+    MAP_MUSIC(   "audio/music/view_map.wav",         0.6f,   true),   // while the full map (M) is open
+    RAIN(        "audio/sfx/rain.mp3",               0.5f,   true);   // rainy days (add the file; until then it is skipped)
     // (a .ogg or .mp3 with the same name works too, e.g. view_map.ogg, so big .wav files can be swapped)
 
     private final String path;

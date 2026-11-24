@@ -24,6 +24,8 @@ import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
 import com.DiceGoddess.UntilClass.world.WaterZoneManager;
+import com.DiceGoddess.UntilClass.world.Hazards;
+import com.DiceGoddess.UntilClass.world.Weather;
 import com.DiceGoddess.UntilClass.npc.Follower;
 import com.DiceGoddess.UntilClass.npc.NpcManager;
 import com.DiceGoddess.UntilClass.navigation.Destination;
@@ -112,6 +114,8 @@ public class UntilClassGame extends ApplicationAdapter {
     private int[] abovePlayerLayers; // layers with drawAbove = true, drawn after the player
     private Animation<TextureRegion> walkFront, walkBack, walkRight;
     private TextureRegion frontStand, backStand, rightStand;
+    private TextureRegion slipFront, slipBack;          // sprites/andrew_slip.png, andrew_slip_back.png
+    private static final float SLIP_SPRITE_SIZE = 80f;  // drawn this big (the normal sprite is 64)
     private ArrayList<Texture> spriteTextures = new ArrayList<>();
     private float stateTime = 0f;
     private int facingX = 0;
@@ -198,24 +202,23 @@ public class UntilClassGame extends ApplicationAdapter {
     //             -> dayN_school (or dayN_school_late) -> dayN_evening -> next day.
     // Any scene that is not written is skipped.
     private enum StoryStep { MORNING, LEAVE, SCHOOL, EVENING }
-    // when each day starts (index = day number); class always starts at CLASS_START.
-    // Set each one so the SAFE route arrives a little before class.
-    private static final int[] DAY_STARTS = {
-        0, 6 * 60 + 45, 6 * 60 + 35, 6 * 60 + 40, 6 * 60 + 45, 6 * 60 + 45
-    };
+    // start time, spawn point, money and weather of each day: see DaySettings.java
     private static final int CLASS_START = 7 * 60 + 30;    // 7:30 AM: arriving after this is late
     private static final float WALK_SPEED = 180f;          // game units per second (sprint is x1.6, see Player)
-
-    private static int dayStart(int forDay) {
-        return forDay < DAY_STARTS.length ? DAY_STARTS[forDay] : DAY_STARTS[DAY_STARTS.length - 1];
-    }
     private static final int LAST_DAY = 9;                 // looks for dayN_morning up to this day
-    // where each day starts: Tiled point objects in the "objects" layer (index = day number)
-    private static final String[] DAY_SPAWNS = {
-        null, "player_spawn", "spawn_market", "spawn_lola", "player_spawn", "player_spawn"
-    };
-    // money given each morning, in pesos (index = day number); it adds to what is left from yesterday
-    private static final int[] DAY_MONEY = {0, 50, 60, 40, 30, 30};
+
+    // ---- storm hazards (see world/Hazards.java and world/Weather.java) ----
+    private static final float SLIP_CHANCE = 0.25f;        // chance per second of sprinting on a wet road to slip
+    private static final float FLOOD_STAMINA_DRAIN = 6f;   // stamina lost per second while wading in floodwater
+    private static final float BLOCKER_WARN_DISTANCE = 220f; // Lily says the road is blocked when this close
+    private Hazards hazards;
+    private NavGrid baseGrid;                               // walkable grid without today's blockers
+    private final ArrayList<TestWall> todaySolids = new ArrayList<>();  // walls + today's fallen branches
+    private Weather weather = Weather.CLEAR;
+    private Rain weatherRain;                               // rain over the game on rainy days
+    private static final int RAIN_DROPS = 300;              // how many raindrops on screen in heavy rain
+    private boolean wasInFlood = false;
+    private int[] mapViewLayers;                            // what the minimap and full map draw (no hazard tiles)
     private static final float GOAL_LEAVE_DISTANCE = 400f;  // "goal: home" counts once you walked this far away...
     private static final float GOAL_REACH_DISTANCE = 150f;  // ...and came back this close
     // screen shake when a vehicle hits the player
@@ -358,7 +361,7 @@ public class UntilClassGame extends ApplicationAdapter {
             new TestInteractable(544f, 96f, dialogueManager, false)
         );
 
-        timeManager = new TimeManager(dayStart(1), CLASS_START, timeMultiplier);
+        timeManager = new TimeManager(DaySettings.get(1).getStartMinute(), CLASS_START, timeMultiplier);
         story = new StoryScript();
         cutscene = new CutsceneScreen(story);
         mapTalk = new MapTalk(cutscene);
@@ -402,7 +405,20 @@ public class UntilClassGame extends ApplicationAdapter {
         mapHeight = mapTilesHigh * tileHeight * 2f;
 
         // GPS: walkable grid from every collision rectangle (walls, fences, NPCs), and the places
-        gps = new GpsRoute(map, 2f, new NavGrid(mapWidth, mapHeight, solids));
+        baseGrid = new NavGrid(mapWidth, mapHeight, solids);
+        gps = new GpsRoute(map, 2f, baseGrid);
+        hazards = new Hazards(map, 2f);              // floods and fallen branches, only on their days
+        hazards.findDayLayers(map, 2f);              // "hazard..." tile layers: your flood/branch tiles, shown only on their days
+        hazards.setDay(1);                           // hide them until the first day starts
+        // layers for the minimap and full map: all of them except the hazard tiles
+        ArrayList<Integer> viewLayers = new ArrayList<>();
+        for (int i = 0; i < map.getLayers().size(); i++) {
+            if (!hazards.isHazardLayer(map.getLayers().get(i))) viewLayers.add(i);
+        }
+        mapViewLayers = new int[viewLayers.size()];
+        for (int i = 0; i < mapViewLayers.length; i++) mapViewLayers[i] = viewLayers.get(i);
+        weatherRain = new Rain(RAIN_DROPS, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        todaySolids.addAll(solids);
 
         mapCamera = new OrthographicCamera(VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
         mapCamera.position.set(player.getCoreX(), player.getCoreY(), 0);
@@ -423,6 +439,11 @@ public class UntilClassGame extends ApplicationAdapter {
         frontStand = loadFrame("frontstand");
         backStand  = loadFrame("backstand");
         rightStand = loadFrame("right2");
+        // slipping (256x256 pictures drawn much smaller, so smooth them instead of sharp pixels)
+        slipFront = loadFrame("andrew_slip");
+        slipBack = loadFrame("andrew_slip_back");
+        slipFront.getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        slipBack.getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
 
         walkFront = new Animation<>(0.15f, loadFrame("front1"), frontStand, loadFrame("front2"), frontStand);
         walkBack  = new Animation<>(0.15f, loadFrame("back1"), backStand, loadFrame("back2"), backStand);
@@ -681,6 +702,7 @@ public class UntilClassGame extends ApplicationAdapter {
         if (shopScreen != null) shopScreen.resize(width, height);
         if (cutscene != null) cutscene.resize(width, height);
         if (resultsScreen != null) resultsScreen.resize(width, height);
+        if (weatherRain != null && width > 0 && height > 0) weatherRain = new Rain(RAIN_DROPS, width, height);  // rain fills the new size
     }
 
     @Override
@@ -775,12 +797,13 @@ public class UntilClassGame extends ApplicationAdapter {
         }
 
 
-        // the clock stops while shopping or reading a dialogue
-        if (!shopScreen.isOpen() && !dialogueManager.isActive()) {
+        // the clock stops while the full map is open, shopping, or reading a dialogue
+        // (the player and the cars are frozen then too)
+        if (!showFullMap && !shopScreen.isOpen() && !dialogueManager.isActive()) {
             timeManager.update(delta);
+            if (reminderTimer > 0f) reminderTimer -= delta;
         }
         checkTimeReminders();
-        if (reminderTimer > 0f) reminderTimer -= delta;
 
 
 
@@ -799,6 +822,15 @@ public class UntilClassGame extends ApplicationAdapter {
 
         if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.F3)) {
             debugMode = !debugMode;
+        }
+
+        // TESTING ONLY (debug mode, F3 first): F5 skips to the next day's morning
+        if (debugMode && Gdx.input.isKeyJustPressed(Input.Keys.F5)) {
+            Gdx.app.log("Debug", "F5: skipping Day " + day);
+            if (shopScreen.isOpen()) shopScreen.close();
+            if (dialogueManager.isActive()) dialogueManager.closeDialogue();
+            nextDay();
+            return;
         }
 
         if (Gdx.input.isKeyJustPressed(Input.Keys.M)) {
@@ -919,13 +951,16 @@ public class UntilClassGame extends ApplicationAdapter {
                 dialogueManager.closeDialogue();
             }
         } else if (!showFullMap && !arrivalTriggered) {
-            // water under the feet slows the player down
-            player.setTerrainSpeedMultiplier(waterZones.speedMultiplierAt(player.getFeetBounds()));
-            player.update(delta, wall, world.getBuildings(), solids);
+            // water under the feet slows the player down (map water, and today's puddles and floods)
+            Rectangle feet = player.getFeetBounds();
+            player.setTerrainSpeedMultiplier(Math.min(waterZones.speedMultiplierAt(feet), hazards.speedMultiplierAt(feet)));
+            player.update(delta, wall, world.getBuildings(), todaySolids);
             lily.update(delta, player.getX(), player.getY());   // follows Andrew's footsteps
             if (player.isSprinting()) talkEvent("sprint");
-            playerInWater = waterZones.isInWater(player.getFeetBounds());
+            feet = player.getFeetBounds();
+            playerInWater = waterZones.isInWater(feet) || hazards.isInAnyWater(feet);
             if (playerInWater) talkEvent("water");
+            updateStormHazards(delta, feet);
             if (playerInWater) {
                 sound.requestLoop(LoopSound.WATER);   // splash, once per step into the water
                 // after the splash has finished: steps in water, while walking
@@ -1038,6 +1073,9 @@ public class UntilClassGame extends ApplicationAdapter {
         tileTriggerManager.draw(shape, debugMode);
         interactionManager.draw(shape, debugMode);
 
+        // today's floods, puddles and fallen branches, on the ground under everyone
+        hazards.draw(shape, delta);
+
         shape.end();
 
         //for sprite
@@ -1070,6 +1108,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
+        hazards.drawPictures(batch);   // hazards/branch.png, if it exists
         traffic.draw(batch);
         npcs.update(player.getCoreX(), player.getCoreY());
         npcs.drawBehind(batch, player.getY());
@@ -1079,7 +1118,15 @@ public class UntilClassGame extends ApplicationAdapter {
 
         // blinks after a hit: hidden every other 0.1 seconds
         boolean blinkHidden = player.isInvulnerable() && (int) (player.getSafeTimer() * 10f) % 2 == 1;
-        if (!blinkHidden) {
+        if (player.isSlipping()) {
+            // slip picture: from behind when walking up, otherwise from the front (flipped when facing left).
+            // Same feet position as the normal sprite, a bit bigger so the fall is easy to see.
+            TextureRegion slip = facingY > 0 ? slipBack : slipFront;
+            boolean slipFlip = facingX < 0;
+            float s = SLIP_SPRITE_SIZE;
+            float left = player.getCoreX() - s / 2f;
+            batch.draw(slip, slipFlip ? left + s : left, player.getY() - 16, slipFlip ? -s : s, s);
+        } else if (!blinkHidden) {
             batch.draw(frame, player.getX() - 16 + (flip ? 64 : 0), player.getY() - 16, flip ? -64 : 64, 64);
         }
         if (!lilyBehind) lily.draw(batch);
@@ -1094,6 +1141,8 @@ public class UntilClassGame extends ApplicationAdapter {
         if (abovePlayerLayers.length > 0) {
             mapRenderer.render(abovePlayerLayers);
         }
+
+        drawWeather(delta);   // darker sky and rain over the world, under the HUD
 
         drawMapInteractionPrompt();
 
@@ -1171,12 +1220,12 @@ public class UntilClassGame extends ApplicationAdapter {
         drawMoney();   // always next to the stamina bar, like the bar itself
 
         // tutorial hint and pop-up lines (they keep running while you walk; hidden behind the map/shop)
-        mapTalk.update(delta);
+        if (!showFullMap && !shopScreen.isOpen()) mapTalk.update(delta);   // paused while hidden, so no line is missed
         tutorial.update(delta, player, showFullMap, shopScreen.isOpen());
         if (!showFullMap && !shopScreen.isOpen()) {
             float sw = Gdx.graphics.getWidth(), sh = Gdx.graphics.getHeight();
             tutorial.draw(batch, shape, objectiveFont, sw, sh);
-            mapTalk.draw(batch, objectiveFont, sw, sh);
+            mapTalk.draw(batch, shape, objectiveFont, sw, sh);
         }
 
         if (showFullMap) {
@@ -1254,6 +1303,54 @@ public class UntilClassGame extends ApplicationAdapter {
         }
     }
 
+    // rain sound, slipping on wet roads, wading in floodwater, and Lily noticing a blocked road
+    private void updateStormHazards(float delta, Rectangle feet) {
+        if (weather.getRain() > 0f) sound.requestLoop(LoopSound.RAIN);
+
+        // sprinting on a wet road: sometimes you slip
+        if (weather.isSlippery() && player.isSprinting() && MathUtils.random() < SLIP_CHANCE * delta) {
+            player.slip(facingX, facingY);
+            shakeTimer = SHAKE_TIME * 0.5f;
+            gameState.addRisk(clockText(), "Slipped on a wet road (running in the rain)");
+            talkEvent("slip");
+        }
+
+        // floodwater: very slow (WaterType.FLOOD), tiring, and on the risk log every time you walk in
+        boolean inFlood = hazards.isInFlood(feet);
+        if (inFlood) {
+            player.drainStamina(FLOOD_STAMINA_DRAIN * delta);
+            if (!wasInFlood) {
+                gameState.addRisk(clockText(), "Walked into floodwater");
+                talkEvent("flood");
+            }
+        }
+        wasInFlood = inFlood;
+
+        if (hazards.blockerNear(player.getCoreX(), player.getCoreY(), BLOCKER_WARN_DISTANCE)) talkEvent("blocked");
+    }
+
+    // rainy days: a grey-blue layer over the world (darker = worse weather) and falling rain
+    private void drawWeather(float delta) {
+        if (weather.getDarkness() <= 0f && weather.getRain() <= 0f) return;
+        float w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shape.setProjectionMatrix(new com.badlogic.gdx.math.Matrix4().setToOrtho2D(0, 0, w, h));
+        if (weather.getDarkness() > 0f) {
+            shape.begin(ShapeRenderer.ShapeType.Filled);
+            shape.setColor(0.08f, 0.11f, 0.2f, weather.getDarkness());
+            shape.rect(0, 0, w, h);
+            shape.end();
+        }
+        if (weather.getRain() > 0f) {
+            if (!showFullMap && !shopScreen.isOpen()) weatherRain.update(delta);
+            shape.begin(ShapeRenderer.ShapeType.Line);
+            weatherRain.draw(shape, weather.getRain());
+            shape.end();
+        }
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
     // a vehicle hit the player: sound, shake, and the player is pushed out sideways from the road
     private void hitByVehicle(Vehicle vehicle) {
         sound.play(SoundEffect.HIT_BY_CAR);
@@ -1319,15 +1416,28 @@ public class UntilClassGame extends ApplicationAdapter {
     // start of a day: everything back to the morning, then the morning cutscene
     private void startDay(int newDay) {
         day = newDay;
+        DaySettings settings = DaySettings.get(newDay);
         gameState.day = newDay;
-        gameState.money += newDay < DAY_MONEY.length ? DAY_MONEY[newDay] : 0;
+        gameState.money += settings.getMoney();
         gameState.newDay();   // clears today's record (money spent, arrival, risks)
+
+        // today's weather and storm hazards
+        weather = settings.getWeather();
+        traffic.setWetRoads(weather.isSlippery());
+        hazards.setDay(newDay);
+        todaySolids.clear();
+        todaySolids.addAll(solids);
+        todaySolids.addAll(hazards.getTodayWalls());          // fallen branches can't be walked through
+        NavGrid todayGrid = baseGrid.copy();
+        for (com.badlogic.gdx.math.Polygon branch : hazards.getTodayBlockerShapes()) todayGrid.block(branch);
+        gps.setGrid(todayGrid);                               // the GPS goes around branches (but not floods!)
+        wasInFlood = false;
 
         float[] spawn = spawnFor(newDay);
         player.resetForNewDay(spawn[0], spawn[1]);
         lily.placeNextTo(spawn[0], spawn[1]);
         int dayOffset = (newDay - 1) * 1440;   // TimeManager counts minutes from Day 1
-        timeManager = new TimeManager(dayOffset + dayStart(newDay), dayOffset + CLASS_START, timeMultiplier);
+        timeManager = new TimeManager(dayOffset + settings.getStartMinute(), dayOffset + CLASS_START, timeMultiplier);
         lastLoggedMinute = -1;
 
         arrivalTriggered = false;
@@ -1346,7 +1456,7 @@ public class UntilClassGame extends ApplicationAdapter {
     }
 
     private float[] spawnFor(int forDay) {
-        String name = forDay < DAY_SPAWNS.length ? DAY_SPAWNS[forDay] : "player_spawn";
+        String name = DaySettings.get(forDay).getSpawn();
         // compare names without spaces at the ends ("spawn_market " in Tiled still counts)
         MapObject point = null;
         for (MapObject obj : map.getLayers().get("objects").getObjects()) {
@@ -1663,7 +1773,7 @@ public class UntilClassGame extends ApplicationAdapter {
         );
 
         mapRenderer.setView(mapCamera);
-        mapRenderer.render();
+        mapRenderer.render(mapViewLayers);   // everything except the hazard tiles (they are a surprise)
 
         // GPS route and the places (sizes stay the same on screen at any zoom)
         float mapUnitsPerPixel = VIRTUAL_WIDTH * mapCamera.zoom / panelWidth;
@@ -1772,7 +1882,7 @@ public class UntilClassGame extends ApplicationAdapter {
         );
 
         mapRenderer.setView(minimapCamera);
-        mapRenderer.render();
+        mapRenderer.render(mapViewLayers);   // everything except the hazard tiles (they are a surprise)
 
         // GPS route on the minimap too (720 game units across 180 pixels)
         float miniUnitsPerPixel = 720f * minimapCamera.zoom / width;
@@ -1842,6 +1952,7 @@ public class UntilClassGame extends ApplicationAdapter {
         resultsScreen.dispose();
         npcs.dispose();
         lily.dispose();
+        hazards.dispose();
         gps.dispose();
         mapTalk.dispose();
         tutorial.dispose();
