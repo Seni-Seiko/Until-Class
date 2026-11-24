@@ -24,6 +24,7 @@ import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
 import com.DiceGoddess.UntilClass.world.WaterZoneManager;
+import com.DiceGoddess.UntilClass.npc.Follower;
 import com.DiceGoddess.UntilClass.npc.NpcManager;
 import com.DiceGoddess.UntilClass.navigation.Destination;
 import com.DiceGoddess.UntilClass.navigation.GpsRoute;
@@ -91,7 +92,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private int lastChunkY;
     private TimeManager timeManager;
     private int lastLoggedMinute = -1;
-    private float timeMultiplier = 30f;
+    private float timeMultiplier = 60f;   // game minutes per real minute: 60 = one game minute every real second
     private int displayInterval = 10;
     private BitmapFont debugFont;
     private static final float VIRTUAL_WIDTH = 1280f;
@@ -148,6 +149,17 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final int OBJECTIVE_FONT_SIZE = 24;
     private static final float OBJECTIVE_X = 24f;          // from the left edge of the screen
     private static final float OBJECTIVE_FROM_TOP = 95f;   // from the top edge (stamina bar ends at about 60)
+    // ---- time reminders under the objective ("10 minutes left!") ----
+    // minutes before class (negative = minutes late) when a reminder pops up
+    private static final int[] REMINDER_MINUTES = {15, 10, 5, 1, 0, -5, -10, -15, -20, -30};
+    private static final float REMINDER_TIME = 3.5f;    // how long it stays (seconds)
+    private static final float REMINDER_FLASH = 2f;     // it flashes for this long, then fades out
+    private static final float REMINDER_BELOW = 34f;    // this far under the objective
+    private final HashSet<Integer> remindersShown = new HashSet<>();
+    private String reminderText = "";
+    private float reminderTimer = 0f;
+    private boolean reminderLate = false;
+
     // ---- money (coin + amount) right of the stamina bar ----
     private static final float MONEY_ICON_SIZE = 1f;    // coin height compared to the stamina bar (1 = same height)
     private static final float MONEY_GAP = 0.4f;        // space between the bar and the coin (x the bar's height)
@@ -165,6 +177,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private TrafficManager traffic;        // vehicles on the Tiled "traffic" lanes
     private SoundManager sound;            // all sound effects and loops
     private NpcManager npcs;               // vendors etc. from the Tiled "npcs" layer
+    private Follower lily;                 // walks behind Andrew
     private GpsRoute gps;                  // cyan route to a place picked on the full map
     private Destination mapHover;          // GPS place under the mouse on the full map
     private boolean mapMouseWasDown = false;
@@ -185,8 +198,17 @@ public class UntilClassGame extends ApplicationAdapter {
     //             -> dayN_school (or dayN_school_late) -> dayN_evening -> next day.
     // Any scene that is not written is skipped.
     private enum StoryStep { MORNING, LEAVE, SCHOOL, EVENING }
-    private static final int DAY_START = 6 * 60;           // 6:00 AM
+    // when each day starts (index = day number); class always starts at CLASS_START.
+    // Set each one so the SAFE route arrives a little before class.
+    private static final int[] DAY_STARTS = {
+        0, 6 * 60 + 45, 6 * 60 + 35, 6 * 60 + 40, 6 * 60 + 45, 6 * 60 + 45
+    };
     private static final int CLASS_START = 7 * 60 + 30;    // 7:30 AM: arriving after this is late
+    private static final float WALK_SPEED = 180f;          // game units per second (sprint is x1.6, see Player)
+
+    private static int dayStart(int forDay) {
+        return forDay < DAY_STARTS.length ? DAY_STARTS[forDay] : DAY_STARTS[DAY_STARTS.length - 1];
+    }
     private static final int LAST_DAY = 9;                 // looks for dayN_morning up to this day
     // where each day starts: Tiled point objects in the "objects" layer (index = day number)
     private static final String[] DAY_SPAWNS = {
@@ -203,6 +225,8 @@ public class UntilClassGame extends ApplicationAdapter {
 
     private StoryScript story;
     private CutsceneScreen cutscene;
+    private ResultsScreen resultsScreen;   // end of the day: arrival, money, risks
+    private boolean onResults = false;
     // pop-up lines during gameplay: scene "dayN_map_<event>" plays the first time <event> happens that day.
     // Events: start, sprint, store, water, honk, hit
     private MapTalk mapTalk;
@@ -227,7 +251,7 @@ public class UntilClassGame extends ApplicationAdapter {
         MapObject spawn = map.getLayers().get("objects").getObjects().get("player_spawn");
         float spawnX = spawn.getProperties().get("x", Float.class) * 2f;
         float spawnY = spawn.getProperties().get("y", Float.class) * 2f;
-        player = new Player(spawnX, spawnY, 240);
+        player = new Player(spawnX, spawnY, WALK_SPEED);
         homeX = spawnX;
         homeY = spawnY;
 
@@ -290,6 +314,8 @@ public class UntilClassGame extends ApplicationAdapter {
 
         loadMapInteractions();
         npcs = new NpcManager(map, 2f);                // people from the Tiled "npcs" layer
+        lily = new Follower("lily");                   // sprites/lily_*.png
+        lily.placeNextTo(player.getX(), player.getY());
         solids.addAll(npcs.getSolids());               // can't walk through them
         mapInteractions.addAll(npcs.getInteractions()); // E next to a vendor opens their shop
         waterZones = new WaterZoneManager(map, 2f);   // the map is drawn at 2x scale
@@ -332,7 +358,7 @@ public class UntilClassGame extends ApplicationAdapter {
             new TestInteractable(544f, 96f, dialogueManager, false)
         );
 
-        timeManager = new TimeManager(DAY_START, CLASS_START, timeMultiplier);
+        timeManager = new TimeManager(dayStart(1), CLASS_START, timeMultiplier);
         story = new StoryScript();
         cutscene = new CutsceneScreen(story);
         mapTalk = new MapTalk(cutscene);
@@ -407,6 +433,7 @@ public class UntilClassGame extends ApplicationAdapter {
         advisoryScreen = new AdvisoryScreen();
         gameState = new GameState();
         goBagScreen = new GoBagScreen(gameState);
+        resultsScreen = new ResultsScreen(gameState);
         girlIndicator = new Texture("ui/girl_map_indicator.png");
         girlIndicator.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         boyIndicator = new Texture("ui/boy_map_indicator.png");
@@ -653,6 +680,7 @@ public class UntilClassGame extends ApplicationAdapter {
         if (pauseMenu != null) pauseMenu.resize(width, height);
         if (shopScreen != null) shopScreen.resize(width, height);
         if (cutscene != null) cutscene.resize(width, height);
+        if (resultsScreen != null) resultsScreen.resize(width, height);
     }
 
     @Override
@@ -691,6 +719,16 @@ public class UntilClassGame extends ApplicationAdapter {
             }
             if (cutscene.isDayOver()) nextDay();
             else afterStory(storyStep);
+            return;
+        }
+
+        // results of the day (after the school scene, before the evening)
+        if (onResults) {
+            if (resultsScreen.render(delta)) {
+                onResults = false;
+                sound.play(SoundEffect.BUTTON_PRESS);
+                playStory("day" + day + "_evening", StoryStep.EVENING);
+            }
             return;
         }
 
@@ -741,6 +779,8 @@ public class UntilClassGame extends ApplicationAdapter {
         if (!shopScreen.isOpen() && !dialogueManager.isActive()) {
             timeManager.update(delta);
         }
+        checkTimeReminders();
+        if (reminderTimer > 0f) reminderTimer -= delta;
 
 
 
@@ -882,6 +922,7 @@ public class UntilClassGame extends ApplicationAdapter {
             // water under the feet slows the player down
             player.setTerrainSpeedMultiplier(waterZones.speedMultiplierAt(player.getFeetBounds()));
             player.update(delta, wall, world.getBuildings(), solids);
+            lily.update(delta, player.getX(), player.getY());   // follows Andrew's footsteps
             if (player.isSprinting()) talkEvent("sprint");
             playerInWater = waterZones.isInWater(player.getFeetBounds());
             if (playerInWater) talkEvent("water");
@@ -1032,11 +1073,16 @@ public class UntilClassGame extends ApplicationAdapter {
         traffic.draw(batch);
         npcs.update(player.getCoreX(), player.getCoreY());
         npcs.drawBehind(batch, player.getY());
+        // Lily: behind Andrew if she is higher up the screen, in front of him if lower
+        boolean lilyBehind = lily.getY() >= player.getY();
+        if (lilyBehind) lily.draw(batch);
+
         // blinks after a hit: hidden every other 0.1 seconds
         boolean blinkHidden = player.isInvulnerable() && (int) (player.getSafeTimer() * 10f) % 2 == 1;
         if (!blinkHidden) {
             batch.draw(frame, player.getX() - 16 + (flip ? 64 : 0), player.getY() - 16, flip ? -64 : 64, 64);
         }
+        if (!lilyBehind) lily.draw(batch);
         if (playerInWater) {
             splash.update(delta);
             splash.draw(batch, player.getCoreX(), player.getFeetBounds().y);
@@ -1200,6 +1246,7 @@ public class UntilClassGame extends ApplicationAdapter {
             boolean late = timeManager.isLate();
             arrivalMessage = late ? "You arrived late!" : "You arrived on time!";
             System.out.println(arrivalMessage);
+            recordArrival(late);
 
             // the late version of the school scene if it is written, otherwise the normal one
             String lateScene = "day" + day + "_school_late";
@@ -1220,7 +1267,23 @@ public class UntilClassGame extends ApplicationAdapter {
         } else {
             player.takeHit(awayX >= 0f ? 1f : -1f, 0f);
         }
-        // TODO (step 3/4): Hurt status + risk log "Hit by a car"
+        gameState.carHits++;
+        gameState.addRisk(clockText(), "Hit by a car");
+        // TODO (items step): Hurt status
+    }
+
+    // the day's goal was reached: remember it for the results screen
+    private void recordArrival(boolean late) {
+        gameState.arrivalTime = clockText();
+        gameState.arrivedLate = late;
+        gameState.staminaLeftPercent = Math.round(player.getStamina() / player.getMaxStamina() * 100f);
+    }
+
+    // the clock right now, e.g. "7:24 AM"
+    private String clockText() {
+        int hour = timeManager.getHour();
+        int hour12 = hour % 12 == 0 ? 12 : hour % 12;
+        return hour12 + ":" + String.format("%02d", timeManager.getMinute()) + (hour < 12 ? " AM" : " PM");
     }
 
     // "goal: home -> scene": walk away from home, then come back to play the scene
@@ -1232,6 +1295,7 @@ public class UntilClassGame extends ApplicationAdapter {
             String scene = goalScene;
             goalPlace = null;
             arrivalTriggered = true;   // stop walking, same as arriving at school
+            recordArrival(false);      // going home safely is never "late"
             playStory(scene, StoryStep.SCHOOL);
         }
     }
@@ -1245,6 +1309,7 @@ public class UntilClassGame extends ApplicationAdapter {
         onAdvisory = false;
         onGoBag = false;
         inCutscene = false;
+        onResults = false;
         gameState.isFemale = MathUtils.randomBoolean();  // pick the character once per new game
         gameState.bag.clear();                          // start with an empty bag
         gameState.money = 0;                            // startDay(1) gives Day 1's money
@@ -1256,12 +1321,13 @@ public class UntilClassGame extends ApplicationAdapter {
         day = newDay;
         gameState.day = newDay;
         gameState.money += newDay < DAY_MONEY.length ? DAY_MONEY[newDay] : 0;
-        gameState.moneySpentToday = 0;
+        gameState.newDay();   // clears today's record (money spent, arrival, risks)
 
         float[] spawn = spawnFor(newDay);
         player.resetForNewDay(spawn[0], spawn[1]);
+        lily.placeNextTo(spawn[0], spawn[1]);
         int dayOffset = (newDay - 1) * 1440;   // TimeManager counts minutes from Day 1
-        timeManager = new TimeManager(dayOffset + DAY_START, dayOffset + CLASS_START, timeMultiplier);
+        timeManager = new TimeManager(dayOffset + dayStart(newDay), dayOffset + CLASS_START, timeMultiplier);
         lastLoggedMinute = -1;
 
         arrivalTriggered = false;
@@ -1269,6 +1335,8 @@ public class UntilClassGame extends ApplicationAdapter {
         objective = "";
         talkPlayed.clear();
         gps.clear();
+        remindersShown.clear();
+        reminderTimer = 0f;
         goalPlace = null;
         goalScene = null;
         goalArmed = false;
@@ -1320,8 +1388,9 @@ public class UntilClassGame extends ApplicationAdapter {
                 talkEvent("start");
                 if (day == 1) tutorial.start(player);
                 break;
-            case SCHOOL:
-                playStory("day" + day + "_evening", StoryStep.EVENING);
+            case SCHOOL:                                              // results, then the evening
+                onResults = true;
+                resultsScreen.show();
                 break;
             case EVENING:
                 nextDay();
@@ -1359,7 +1428,49 @@ public class UntilClassGame extends ApplicationAdapter {
         if (!objective.isEmpty()) {
             objectiveFont.draw(batch, "> " + objective, OBJECTIVE_X, screenHeight - OBJECTIVE_FROM_TOP);
         }
+
+        // time reminder: flashes, then fades out
+        if (reminderTimer > 0f) {
+            float shown = REMINDER_TIME - reminderTimer;
+            if (shown < REMINDER_FLASH) {
+                boolean on = (int) (shown * 8f) % 2 == 0;   // switches color 8 times a second
+                if (reminderLate) {
+                    if (on) objectiveFont.setColor(1f, 0.25f, 0.25f, 1f);   // red
+                    else objectiveFont.setColor(Color.WHITE);
+                } else {
+                    if (on) objectiveFont.setColor(1f, 0.85f, 0.2f, 1f);    // yellow
+                    else objectiveFont.setColor(1f, 0.3f, 0.2f, 1f);        // red
+                }
+            } else {
+                float fade = reminderTimer / (REMINDER_TIME - REMINDER_FLASH);
+                if (reminderLate) objectiveFont.setColor(1f, 0.25f, 0.25f, fade);
+                else objectiveFont.setColor(1f, 0.85f, 0.2f, fade);
+            }
+            float y = screenHeight - OBJECTIVE_FROM_TOP - (objective.isEmpty() ? 0f : REMINDER_BELOW);
+            objectiveFont.draw(batch, reminderText, OBJECTIVE_X, y);
+            objectiveFont.setColor(Color.WHITE);
+        }
         batch.end();
+    }
+
+    // pops up "10 minutes left!" etc. when the clock passes each REMINDER_MINUTES mark (once per day)
+    private void checkTimeReminders() {
+        if (arrivalTriggered || "home".equals(goalPlace)) return;   // already there, or the goal isn't school
+        int minutesLeft = (int) Math.ceil(timeManager.getDeadline() - timeManager.getCurrentTime());
+        Integer newest = null;
+        for (int mark : REMINDER_MINUTES) {
+            if (minutesLeft <= mark && remindersShown.add(mark)) newest = mark;   // the latest mark passed wins
+        }
+        if (newest == null) return;
+
+        int m = newest;
+        if (m > 1) reminderText = m + " minutes left!";
+        else if (m == 1) reminderText = "1 minute left!";
+        else if (m == 0) reminderText = "Class has started! You're late!";
+        else reminderText = "You're " + (-m) + " minutes late!";
+        reminderLate = m <= 0;
+        reminderTimer = REMINDER_TIME;
+        sound.play(SoundEffect.TIME_LEFT);
     }
 
     // coin and amount, right of the stamina bar (call after staminaBar.draw, it says where the bar is)
@@ -1728,7 +1839,9 @@ public class UntilClassGame extends ApplicationAdapter {
         traffic.dispose();
         sound.dispose();
         cutscene.dispose();
+        resultsScreen.dispose();
         npcs.dispose();
+        lily.dispose();
         gps.dispose();
         mapTalk.dispose();
         tutorial.dispose();

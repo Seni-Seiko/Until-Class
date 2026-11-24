@@ -28,8 +28,12 @@ public class Player implements Collidable {
 
     private float maxStamina = 100f;
     private float stamina = 100f;
-    private float sprintDrain = 20f;
-    private float staminaRecovery = 15f;
+    private float sprintDrain = 20f;      // per second while sprinting
+    private float walkDrain = 0.8f;       // per second while walking (walking tires you too)
+    private float staminaRecovery = 15f;  // per second while standing still (up to full)
+    private float walkRecovery = 3f;      // per second while walking, but only up to WALK_FLOOR
+    private static final float WALK_FLOOR = 20f;   // walking never takes stamina below this; only sprinting can empty it
+    private static final float SPRINT_MULTIPLIER = 1.6f;   // sprint speed = walk speed x this
 
     private Hitbox hitbox;
 
@@ -188,6 +192,14 @@ public class Player implements Collidable {
 
             if (sprinting) {
                 stamina = Math.max(0, stamina - sprintDrain * delta);
+            } else if (moving) {
+                // walking slowly tires you, but only down to WALK_FLOOR (it can't make you exhausted).
+                // Below the floor (after sprinting yourself out), walking slowly brings you back up to it.
+                if (stamina > WALK_FLOOR) {
+                    stamina = Math.max(WALK_FLOOR, stamina - walkDrain * delta);
+                } else {
+                    stamina = Math.min(WALK_FLOOR, stamina + walkRecovery * delta);
+                }
             } else if (regenDelayTimer > 0) {
                 regenDelayTimer = Math.max(0, regenDelayTimer - delta);
             } else {
@@ -214,7 +226,7 @@ public class Player implements Collidable {
             if (exhaustionLocked) {
                 currentSpeed *= 0.85f;
             } else if (sprinting) {
-                currentSpeed *= 1.5f;
+                currentSpeed *= SPRINT_MULTIPLIER;
             }
 
             currentSpeed *= terrainSpeedMultiplier;

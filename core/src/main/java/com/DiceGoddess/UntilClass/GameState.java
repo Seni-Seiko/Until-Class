@@ -12,6 +12,27 @@ public class GameState {
     public int money = 0;           // pesos; carries over to the next day
     public int moneySpentToday = 0; // for the results screen
 
+    // ---- today's record, for the results screen (cleared every morning by newDay()) ----
+    public String arrivalTime = "";      // e.g. "7:24 AM", empty until the day's goal is reached
+    public boolean arrivedLate = false;
+    public int staminaLeftPercent = 100;
+    public int carHits = 0;
+    public ArrayList<String> riskLog = new ArrayList<>();   // e.g. "7:12 AM  Hit by a car"
+
+    public void newDay() {
+        moneySpentToday = 0;
+        arrivalTime = "";
+        arrivedLate = false;
+        staminaLeftPercent = 100;
+        carHits = 0;
+        riskLog.clear();
+    }
+
+    // something risky happened (time = the clock, e.g. "7:12 AM")
+    public void addRisk(String time, String what) {
+        riskLog.add(time + "  " + what);
+    }
+
     // pay for something. returns false (and pays nothing) if there isn't enough money
     public boolean spend(int amount) {
         if (amount > money) return false;

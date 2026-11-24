@@ -1,0 +1,149 @@
+package com.DiceGoddess.UntilClass.npc;
+
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.Animation;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.math.Vector2;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+
+// Someone who walks behind the player (Lily). She walks along the player's footsteps (a trail of
+// points), so she goes around walls the same way the player did and needs no collision of her own.
+// Pictures: assets/sprites/<name>_frontstand, _front1, _front2, _backstand, _back1, _back2,
+// _right1, _right2, _right3 (48x64, same as the player; left = right flipped).
+public class Follower {
+
+    // ---- change these numbers to adjust her ----
+    private static final float FOLLOW_DISTANCE = 56f;  // how far behind the player she walks (along the trail)
+    private static final float STEP = 8f;              // a footstep is saved every this many units the player moves
+    private static final float MAX_SPEED = 420f;       // fastest she walks (faster than the player's sprint, so she keeps up)
+    private static final float CATCH_UP = 6f;          // the further behind, the faster: speed = gap x this (up to MAX_SPEED)
+    private static final float TOO_FAR = 700f;         // further than this (straight line): she jumps to right behind the player
+    private static final float FRAME_TIME = 0.15f;     // same as the player's walk animation
+    // --------------------------------------------
+
+    private final ArrayList<Texture> textures = new ArrayList<>();
+    private final Animation<TextureRegion> walkFront, walkBack, walkRight;
+    private final TextureRegion frontStand, backStand, rightStand;
+
+    private final ArrayDeque<Vector2> trail = new ArrayDeque<>();   // the player's footsteps, oldest first
+    private float x, y;              // same meaning as Player x/y (picture drawn from x - 16, y - 16)
+    private float lastStepX, lastStepY;
+    private int facingX = 0, facingY = -1;
+    private boolean moving = false;
+    private float stateTime = 0f;
+
+    public Follower(String name) {
+        frontStand = frame(name + "_frontstand");
+        backStand = frame(name + "_backstand");
+        rightStand = frame(name + "_right2");
+        walkFront = new Animation<>(FRAME_TIME, frame(name + "_front1"), frontStand, frame(name + "_front2"), frontStand);
+        walkBack = new Animation<>(FRAME_TIME, frame(name + "_back1"), backStand, frame(name + "_back2"), backStand);
+        walkRight = new Animation<>(FRAME_TIME, frame(name + "_right1"), frame(name + "_right2"), frame(name + "_right3"), rightStand);
+    }
+
+    private TextureRegion frame(String file) {
+        Texture t = new Texture("sprites/" + file + ".png");
+        t.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        textures.add(t);
+        return new TextureRegion(t);
+    }
+
+    // stand next to the player (start of a day), facing down
+    public void placeNextTo(float playerX, float playerY) {
+        x = playerX - 40f;
+        y = playerY;
+        trail.clear();
+        lastStepX = playerX;
+        lastStepY = playerY;
+        facingX = 0;
+        facingY = -1;
+        moving = false;
+    }
+
+    public void update(float delta, float playerX, float playerY) {
+        // remember the player's footsteps
+        if (Vector2.dst(playerX, playerY, lastStepX, lastStepY) >= STEP) {
+            trail.addLast(new Vector2(playerX, playerY));
+            lastStepX = playerX;
+            lastStepY = playerY;
+        }
+
+        // too far away (knocked back, teleported): appear right behind the player
+        if (Vector2.dst(x, y, playerX, playerY) > TOO_FAR) {
+            x = playerX;
+            y = playerY - 30f;
+            trail.clear();
+        }
+
+        // how far she is behind, walking along the trail
+        float gap = 0f;
+        float px = x, py = y;
+        for (Vector2 step : trail) {
+            gap += Vector2.dst(px, py, step.x, step.y);
+            px = step.x;
+            py = step.y;
+        }
+        gap += Vector2.dst(px, py, playerX, playerY);
+
+        float toWalk = Math.min(gap - FOLLOW_DISTANCE, Math.min(MAX_SPEED, gap * CATCH_UP) * delta);
+        float startX = x, startY = y;
+        while (toWalk > 0f && !trail.isEmpty()) {
+            Vector2 next = trail.peekFirst();
+            float d = Vector2.dst(x, y, next.x, next.y);
+            if (d <= toWalk) {          // reached this footstep: on to the next one
+                x = next.x;
+                y = next.y;
+                toWalk -= d;
+                trail.pollFirst();
+            } else {                    // part of the way to it
+                x += (next.x - x) / d * toWalk;
+                y += (next.y - y) / d * toWalk;
+                toWalk = 0f;
+            }
+        }
+
+        // which way she is walking (for the picture)
+        float dx = x - startX, dy = y - startY;
+        moving = dx * dx + dy * dy > 0.01f;
+        if (moving) {
+            stateTime += delta;
+            if (Math.abs(dx) > Math.abs(dy)) {
+                facingX = dx > 0 ? 1 : -1;
+                facingY = 0;
+            } else {
+                facingX = 0;
+                facingY = dy > 0 ? 1 : -1;
+            }
+        }
+    }
+
+    // drawn exactly like the player: 64x64 from (x - 16, y - 16), flipped when facing left
+    public void draw(SpriteBatch batch) {
+        TextureRegion frame;
+        boolean flip = false;
+        if (facingX != 0) {
+            frame = moving ? walkRight.getKeyFrame(stateTime, true) : rightStand;
+            flip = facingX < 0;
+        } else if (facingY > 0) {
+            frame = moving ? walkBack.getKeyFrame(stateTime, true) : backStand;
+        } else {
+            frame = moving ? walkFront.getKeyFrame(stateTime, true) : frontStand;
+        }
+        batch.draw(frame, x - 16 + (flip ? 64 : 0), y - 16, flip ? -64 : 64, 64);
+    }
+
+    public float getX() {
+        return x;
+    }
+
+    public float getY() {
+        return y;
+    }
+
+    public void dispose() {
+        for (Texture t : textures) t.dispose();
+    }
+}
