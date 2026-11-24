@@ -59,6 +59,10 @@ public class Player implements Collidable {
     private static final float SLIP_STAMINA_LOSS = 15f;
     private float stunTimer = 0f;
     private boolean slipping = false;   // the current stun is from slipping (not a car)
+    private boolean hurt = false;       // hit by a car and not treated yet
+    private boolean soaked = false;     // walking in the rain without protection
+    private static final float HURT_SPEED = 0.8f;      // hurt: walk at 80% speed
+    private static final float SOAKED_DRAIN = 2f;      // soaked: walking tires you this many times faster
     private float safeTimer = 0f;
     private float knockTimer = 0f;
     private float knockDirX = 0f, knockDirY = 0f;
@@ -90,6 +94,7 @@ public class Player implements Collidable {
         wasSprinting = false;
         moving = false;
         terrainSpeedMultiplier = 1f;
+        hurt = false;   // a new day: rested and fine
         stunTimer = 0f;
         safeTimer = 0f;
         knockTimer = 0f;
@@ -132,6 +137,47 @@ public class Player implements Collidable {
     // lose stamina from outside (e.g. wading through floodwater)
     public void drainStamina(float amount) {
         stamina = Math.max(0f, stamina - amount);
+    }
+
+    // move somewhere else instantly (getting off a jeepney); stamina and statuses stay the same
+    public void teleport(float newX, float newY) {
+        x = newX;
+        y = newY;
+        knockTimer = 0f;
+        stunTimer = 0f;
+        moving = false;
+    }
+
+    // get stamina back (Water, Snack)
+    public void addStamina(float amount) {
+        stamina = Math.min(maxStamina, stamina + amount);
+        if (stamina > 0f) exhaustionLocked = false;
+    }
+
+    // stand still for a moment (eating a snack); no push, no blinking
+    public void freeze(float seconds) {
+        stunTimer = Math.max(stunTimer, seconds);
+        knockTimer = 0f;
+        slipping = false;
+    }
+
+    // ---- statuses from the items system ----
+    // hurt (hit by a car): walks slower until First Aid
+    public void setHurt(boolean hurt) {
+        this.hurt = hurt;
+    }
+
+    public boolean isHurt() {
+        return hurt;
+    }
+
+    // soaked (rain without umbrella/raincoat): walking tires you faster
+    public void setSoaked(boolean soaked) {
+        this.soaked = soaked;
+    }
+
+    public boolean isSoaked() {
+        return soaked;
     }
 
     // running with SHIFT right now
@@ -222,7 +268,7 @@ public class Player implements Collidable {
                 // walking slowly tires you, but only down to WALK_FLOOR (it can't make you exhausted).
                 // Below the floor (after sprinting yourself out), walking slowly brings you back up to it.
                 if (stamina > WALK_FLOOR) {
-                    stamina = Math.max(WALK_FLOOR, stamina - walkDrain * delta);
+                    stamina = Math.max(WALK_FLOOR, stamina - walkDrain * (soaked ? SOAKED_DRAIN : 1f) * delta);
                 } else {
                     stamina = Math.min(WALK_FLOOR, stamina + walkRecovery * delta);
                 }
@@ -256,6 +302,7 @@ public class Player implements Collidable {
             }
 
             currentSpeed *= terrainSpeedMultiplier;
+            if (hurt) currentSpeed *= HURT_SPEED;
 
             float movementX = moveX * currentSpeed * delta;
             float movementY = moveY * currentSpeed * delta;

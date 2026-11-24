@@ -17,6 +17,7 @@ public class GameState {
     public boolean arrivedLate = false;
     public int staminaLeftPercent = 100;
     public int carHits = 0;
+    public int jeepneyRides = 0;
     public ArrayList<String> riskLog = new ArrayList<>();   // e.g. "7:12 AM  Hit by a car"
 
     public void newDay() {
@@ -25,7 +26,9 @@ public class GameState {
         arrivedLate = false;
         staminaLeftPercent = 100;
         carHits = 0;
+        jeepneyRides = 0;
         riskLog.clear();
+        itemsHelped.clear();
     }
 
     // something risky happened (time = the clock, e.g. "7:12 AM")
@@ -45,21 +48,29 @@ public class GameState {
         return bag.size() >= BAG_SIZE;
     }
 
-    // put an item in the bag. returns false if the bag is full or it is already packed
+    // put an item in the bag (Go-Bag screen). returns false if the bag is full or one is already packed
     public boolean pack(Item item) {
-        if (bag.size() >= BAG_SIZE || bag.contains(item)) return false;
+        if (bag.size() >= BAG_SIZE || has(item.name)) return false;
         bag.add(item);
         return true;
     }
 
-    // take an item out of the bag
+    // take one item with this name out of the bag (works for bought copies too)
     public void unpack(Item item) {
-        bag.remove(item);
+        for (int i = 0; i < bag.size(); i++) {
+            if (bag.get(i).name.equals(item.name)) {
+                bag.remove(i);
+                return;
+            }
+        }
     }
 
     public boolean isPacked(Item item) {
-        return bag.contains(item);
+        return has(item.name);
     }
+
+    // items that helped today, for the results screen (e.g. "Water", "Raincoat")
+    public java.util.LinkedHashSet<String> itemsHelped = new java.util.LinkedHashSet<>();
 
     // is an item with this name in the bag? e.g. has("School ID")
     public boolean has(String name) {

@@ -49,6 +49,8 @@ prompt: Get to school before class starts.
 //   water  = first step in water  honk   = a car honks at you     hit    = a car hits you
 //   buy    = leaving a shop after buying something
 //   slip   = slipped on a wet road (rainy days)   flood = walked into floodwater   blocked = near a fallen branch
+//   umbrella = carrying only an umbrella on a windy day (it flips)
+//   jeepney = just got off a jeepney
 // Keep them short: 1 to 3 lines.
 // (The tutorial tips "WASD to move" etc. are in TutorialHints.java.)
 
@@ -78,6 +80,10 @@ Lily: My shoes are wet!
 # day1_map_buy
 Lily: See? That wasn't so hard.
 Andrew: Don't make this a habit.
+
+# day1_map_jeepney
+Lily: We should've taken this earlier!
+Andrew: It costs money, you know.
 
 # day1_school
 bg: school

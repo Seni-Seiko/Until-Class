@@ -33,8 +33,10 @@ Andrew: Another route, then.
 # day4_map_slip
 Lily: Kuya! Careful, it's still wet!
 
-// not built yet:
-//   umbrella:    Lily: My umbrella keeps flipping inside out! / Andrew: Close it. Keep your raincoat on.
+# day4_map_umbrella
+Lily: Kuya, your umbrella keeps flipping inside out!
+Andrew: It's useless in this wind...
+Lily: That's why Mom said raincoat!
 //   branch:      Lily: Our road's blocked! / Lily: Can we move the branch? / Andrew: No. Look at that wire. / Resident: Don't get close! Someone already called the barangay.
 //   after:       Lily: ...Lola was right. / Andrew: Another route, then.
 

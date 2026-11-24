@@ -20,6 +20,11 @@ public class TimeManager {
         currentTime += delta * timeMultiplier / 60f;
     }
 
+    // jump the clock forward (e.g. a jeepney ride)
+    public void addMinutes(float minutes) {
+        currentTime += minutes;
+    }
+
     // there are 1440 minutes in a day; day 1 starts at minute 0
     public int getDay() {
         return (int) currentTime / 1440 + 1;

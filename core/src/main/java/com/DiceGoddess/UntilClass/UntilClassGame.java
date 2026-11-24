@@ -27,6 +27,8 @@ import com.DiceGoddess.UntilClass.world.WaterZoneManager;
 import com.DiceGoddess.UntilClass.world.Hazards;
 import com.DiceGoddess.UntilClass.world.Weather;
 import com.DiceGoddess.UntilClass.npc.Follower;
+import com.DiceGoddess.UntilClass.transport.JeepneyScreen;
+import com.DiceGoddess.UntilClass.transport.JeepneyStop;
 import com.DiceGoddess.UntilClass.npc.NpcManager;
 import com.DiceGoddess.UntilClass.navigation.Destination;
 import com.DiceGoddess.UntilClass.navigation.GpsRoute;
@@ -219,6 +221,30 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final int RAIN_DROPS = 300;              // how many raindrops on screen in heavy rain
     private boolean wasInFlood = false;
     private int[] mapViewLayers;                            // what the minimap and full map draw (no hazard tiles)
+    private int[] mapAllLayers;                             // ...and with the Radio (hazards shown)
+
+    // ---- items (see ItemCatalog.java for the list, InventoryHud.java for the slots) ----
+    private static final float WATER_STAMINA = 35f;
+    private static final float SNACK_STAMINA = 60f;
+    private static final float SNACK_EAT_TIME = 1.5f;       // you stand still this long to eat
+    private static final float FLASHLIGHT_DARKNESS = 0.45f; // with a flashlight the dark weather is this much as dark
+    private static final Color ITEM_GOOD = new Color(0.45f, 0.95f, 0.45f, 1f);
+    private static final Color ITEM_BAD = new Color(1f, 0.4f, 0.35f, 1f);
+    private InventoryHud inventory;
+    private Texture mapGuide;                               // ui/map_guide_icons.png, left of the full map
+    private static final float MAP_GUIDE_PAD = 12f;         // gap around it (pixels)
+
+    // ---- jeepneys (stops = "jeepney" points on the destinations layer; fares in JeepneyScreen.java) ----
+    private static final float JEEP_STOP_AREA = 140f;       // stand this close to a stop to press E
+    private static final float RIDE_SCREEN_TIME = 2f;       // seconds of "Riding the jeepney..."
+    private JeepneyScreen jeepneyScreen;
+    private final ArrayList<JeepneyStop> jeepStops = new ArrayList<>();
+    private float rideTimer = 0f;
+    private JeepneyStop rideTo;
+    private float rideMinutes;
+    private String rideMessage = "";
+    private boolean hadRadio = false;                       // to notice when the Radio is bought or used up
+    private boolean itemUsedThisFrame = false;              // for the tutorial tip "press F to use it"
     private static final float GOAL_LEAVE_DISTANCE = 400f;  // "goal: home" counts once you walked this far away...
     private static final float GOAL_REACH_DISTANCE = 150f;  // ...and came back this close
     // screen shake when a vehicle hits the player
@@ -407,6 +433,7 @@ public class UntilClassGame extends ApplicationAdapter {
         // GPS: walkable grid from every collision rectangle (walls, fences, NPCs), and the places
         baseGrid = new NavGrid(mapWidth, mapHeight, solids);
         gps = new GpsRoute(map, 2f, baseGrid);
+        loadJeepneyStops();
         hazards = new Hazards(map, 2f);              // floods and fallen branches, only on their days
         hazards.findDayLayers(map, 2f);              // "hazard..." tile layers: your flood/branch tiles, shown only on their days
         hazards.setDay(1);                           // hide them until the first day starts
@@ -417,6 +444,8 @@ public class UntilClassGame extends ApplicationAdapter {
         }
         mapViewLayers = new int[viewLayers.size()];
         for (int i = 0; i < mapViewLayers.length; i++) mapViewLayers[i] = viewLayers.get(i);
+        mapAllLayers = new int[map.getLayers().size()];
+        for (int i = 0; i < mapAllLayers.length; i++) mapAllLayers[i] = i;
         weatherRain = new Rain(RAIN_DROPS, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         todaySolids.addAll(solids);
 
@@ -455,6 +484,7 @@ public class UntilClassGame extends ApplicationAdapter {
         gameState = new GameState();
         goBagScreen = new GoBagScreen(gameState);
         resultsScreen = new ResultsScreen(gameState);
+        jeepneyScreen = new JeepneyScreen(gameState);
         girlIndicator = new Texture("ui/girl_map_indicator.png");
         girlIndicator.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         boyIndicator = new Texture("ui/boy_map_indicator.png");
@@ -492,6 +522,11 @@ public class UntilClassGame extends ApplicationAdapter {
         eKeyTex = new Texture("ui/e_key.png");
         eKeyTex.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         staminaBar = new StaminaBar();
+        inventory = new InventoryHud();
+        if (Gdx.files.internal("ui/map_guide_icons.png").exists()) {
+            mapGuide = new Texture("ui/map_guide_icons.png");
+            mapGuide.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);   // drawn smaller: smooth it
+        }
         moneyIcon = new Texture("ui/money_icon.png");
         // the 128x128 coin is drawn much smaller, so smooth it (Nearest makes shrunk pixel art jaggy)
         moneyIcon.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
@@ -638,6 +673,9 @@ public class UntilClassGame extends ApplicationAdapter {
     private void useInteraction(MapInteraction mi) {
         if (mi.type.equalsIgnoreCase("shop")) {
             shopScreen.open(mi.shopId);
+        } else if (mi.type.equalsIgnoreCase("jeepney")) {
+            // shopId holds the stop's number in jeepStops
+            jeepneyScreen.open(jeepStops.get(Integer.parseInt(mi.shopId)), jeepStops, DaySettings.get(day).getJeepneys());
         } else {
             Gdx.app.log("Interaction", "No action for type '" + mi.type + "'");
         }
@@ -645,7 +683,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
     // E key picture floating above the player's head (drawn in world space, over every map layer)
     private void drawMapInteractionPrompt() {
-        if (currentInteraction == null || shopScreen.isOpen() || showFullMap) return;
+        if (currentInteraction == null || overlayOpen() || showFullMap) return;
 
         float w = eKeyTex.getWidth() * 2f;   // 2x, same as the map
         float h = eKeyTex.getHeight() * 2f;
@@ -702,6 +740,7 @@ public class UntilClassGame extends ApplicationAdapter {
         if (shopScreen != null) shopScreen.resize(width, height);
         if (cutscene != null) cutscene.resize(width, height);
         if (resultsScreen != null) resultsScreen.resize(width, height);
+        if (jeepneyScreen != null) jeepneyScreen.resize(width, height);
         if (weatherRain != null && width > 0 && height > 0) weatherRain = new Rain(RAIN_DROPS, width, height);  // rain fills the new size
     }
 
@@ -782,6 +821,14 @@ public class UntilClassGame extends ApplicationAdapter {
             return;
         }
 
+        // riding a jeepney: a short black screen, then you're at the stop you picked
+        if (rideTimer > 0f) {
+            rideTimer -= delta;
+            drawRide();
+            if (rideTimer <= 0f) finishRide();
+            return;
+        }
+
         // pause menu: the game is frozen while it is open
         if (paused) {
             sound.requestLoop(LoopSound.MENU_MUSIC);   // music while the pause menu is open
@@ -799,7 +846,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
         // the clock stops while the full map is open, shopping, or reading a dialogue
         // (the player and the cars are frozen then too)
-        if (!showFullMap && !shopScreen.isOpen() && !dialogueManager.isActive()) {
+        if (!showFullMap && !overlayOpen() && !dialogueManager.isActive()) {
             timeManager.update(delta);
             if (reminderTimer > 0f) reminderTimer -= delta;
         }
@@ -828,6 +875,7 @@ public class UntilClassGame extends ApplicationAdapter {
         if (debugMode && Gdx.input.isKeyJustPressed(Input.Keys.F5)) {
             Gdx.app.log("Debug", "F5: skipping Day " + day);
             if (shopScreen.isOpen()) shopScreen.close();
+            jeepneyScreen.hide();
             if (dialogueManager.isActive()) dialogueManager.closeDialogue();
             nextDay();
             return;
@@ -941,11 +989,14 @@ public class UntilClassGame extends ApplicationAdapter {
         // true while the shop was open at the start of this frame, so the Esc that closes it
         // does not also open the pause menu
         boolean shopWasOpen = shopScreen.isOpen();
+        boolean jeepWasOpen = jeepneyScreen.isOpen();   // same for the jeepney stop panel
 
         if (shopWasOpen) {
             shopScreen.update(delta);  // player is frozen while shopping; E or Esc closes it
             // just left the shop after buying something: Lily's "buy" line
             if (!shopScreen.isOpen() && shopScreen.boughtThisVisit()) talkEvent("buy");
+        } else if (jeepWasOpen) {
+            if (jeepneyScreen.update(delta) == JeepneyScreen.RIDE) startRide();
         } else if (dialogueManager.isActive()) {
             if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.E)) {
                 dialogueManager.closeDialogue();
@@ -961,6 +1012,7 @@ public class UntilClassGame extends ApplicationAdapter {
             playerInWater = waterZones.isInWater(feet) || hazards.isInAnyWater(feet);
             if (playerInWater) talkEvent("water");
             updateStormHazards(delta, feet);
+            updateItems(delta);
             if (playerInWater) {
                 sound.requestLoop(LoopSound.WATER);   // splash, once per step into the water
                 // after the splash has finished: steps in water, while walking
@@ -1084,7 +1136,7 @@ public class UntilClassGame extends ApplicationAdapter {
         if (Gdx.input.isKeyPressed(com.badlogic.gdx.Input.Keys.D)) dx += 1;
         if (Gdx.input.isKeyPressed(com.badlogic.gdx.Input.Keys.W)) dy += 1;
         if (Gdx.input.isKeyPressed(com.badlogic.gdx.Input.Keys.S)) dy -= 1;
-        if (shopWasOpen) { dx = 0; dy = 0; }  // WASD moves the shop cursor, not the player
+        if (shopWasOpen || jeepWasOpen) { dx = 0; dy = 0; }  // WASD moves the panel cursor, not the player
         if (player.isStunned()) { dx = 0; dy = 0; }  // knocked down: no walking animation
 
         boolean moving = (dx != 0 || dy != 0);
@@ -1218,11 +1270,16 @@ public class UntilClassGame extends ApplicationAdapter {
 
         staminaBar.draw(batch, shape, player);
         drawMoney();   // always next to the stamina bar, like the bar itself
+        if (!showFullMap && !overlayOpen()) {
+            inventory.update(delta);
+            inventory.draw(batch, objectiveFont, gameState.bag, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        }
 
         // tutorial hint and pop-up lines (they keep running while you walk; hidden behind the map/shop)
-        if (!showFullMap && !shopScreen.isOpen()) mapTalk.update(delta);   // paused while hidden, so no line is missed
-        tutorial.update(delta, player, showFullMap, shopScreen.isOpen());
-        if (!showFullMap && !shopScreen.isOpen()) {
+        if (!showFullMap && !overlayOpen()) mapTalk.update(delta);   // paused while hidden, so no line is missed
+        tutorial.update(delta, player, showFullMap, overlayOpen(), itemUsedThisFrame);
+        itemUsedThisFrame = false;
+        if (!showFullMap && !overlayOpen()) {
             float sw = Gdx.graphics.getWidth(), sh = Gdx.graphics.getHeight();
             tutorial.draw(batch, shape, objectiveFont, sw, sh);
             mapTalk.draw(batch, shape, objectiveFont, sw, sh);
@@ -1232,9 +1289,10 @@ public class UntilClassGame extends ApplicationAdapter {
             drawFullMap();
         }
         shopScreen.draw();
+        jeepneyScreen.draw();
 
         // Escape opens the pause menu (checked last, so the whole frame is already drawn)
-        if (!shopWasOpen && Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+        if (!shopWasOpen && !jeepWasOpen && Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
             pauseGame();
         }
     }
@@ -1303,6 +1361,170 @@ public class UntilClassGame extends ApplicationAdapter {
         }
     }
 
+    // a panel is open over the game (shop or jeepney stop): the player and the clock wait
+    private boolean overlayOpen() {
+        return shopScreen.isOpen() || jeepneyScreen.isOpen();
+    }
+
+    // ---- jeepneys ----
+
+    // every "jeepney" point on the destinations layer becomes a stop you can press E at.
+    // Each is named after the closest other place, e.g. "Stop near Dali".
+    private void loadJeepneyStops() {
+        java.util.List<Destination> places = gps.getDestinations();
+        HashSet<String> usedNames = new HashSet<>();
+        for (Destination d : places) {
+            if (!d.getType().equals("jeepney")) continue;
+            Destination closest = null;
+            float best = Float.MAX_VALUE;
+            for (Destination other : places) {
+                if (other.getType().equals("jeepney")) continue;
+                float dist = com.badlogic.gdx.math.Vector2.dst(d.getX(), d.getY(), other.getX(), other.getY());
+                if (dist < best) {
+                    best = dist;
+                    closest = other;
+                }
+            }
+            String name = closest == null ? "Jeepney Stop" : "Stop near " + closest.getName();
+            String unique = name;
+            for (int n = 2; !usedNames.add(unique); n++) unique = name + " " + n;   // two stops near the same place
+            int index = jeepStops.size();
+            jeepStops.add(new JeepneyStop(unique, d.getX(), d.getY()));
+            Rectangle area = new Rectangle(d.getX() - JEEP_STOP_AREA / 2f, d.getY() - JEEP_STOP_AREA / 2f, JEEP_STOP_AREA, JEEP_STOP_AREA);
+            mapInteractions.add(new MapInteraction(area, "jeepney", String.valueOf(index)));
+        }
+        StringBuilder names = new StringBuilder();
+        for (JeepneyStop s : jeepStops) names.append(s.getName()).append(" / ");
+        Gdx.app.log("Jeepney", "Jeepney stops: " + jeepStops.size() + ": " + names);
+    }
+
+    // RIDE was picked: pay (already done by the panel), then the short ride screen
+    private void startRide() {
+        JeepneyStop to = jeepneyScreen.getRideTo();
+        rideMessage = "";
+        if (DaySettings.get(day).getJeepneys() == DaySettings.Jeepneys.REROUTED) {
+            // flooded roads: the jeepney drops you at the stop closest to the one you picked instead
+            JeepneyStop other = null;
+            for (JeepneyStop s : jeepStops) {
+                if (s == to) continue;
+                if (other == null || s.distanceTo(to) < other.distanceTo(to)) other = s;
+            }
+            if (other != null) {
+                rideMessage = "Driver: Sorry, different route today. Some roads are blocked.";
+                to = other;
+            }
+        }
+        rideTo = to;
+        rideMinutes = jeepneyScreen.getRideMinutes();
+        rideTimer = RIDE_SCREEN_TIME;
+        gameState.jeepneyRides++;
+    }
+
+    // after the ride screen: the clock moved, you and Lily are at the stop
+    private void finishRide() {
+        timeManager.addMinutes(rideMinutes);
+        player.teleport(rideTo.getX() - 16f, rideTo.getY() - 16f);   // the stop point is the middle of the body
+        lily.placeNextTo(player.getX(), player.getY());
+        gps.refresh(player.getCoreX(), player.getCoreY());
+        talkEvent("jeepney");
+    }
+
+    private void drawRide() {
+        float w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
+        ScreenUtils.clear(0f, 0f, 0f, 1f);
+        batch.getProjectionMatrix().setToOrtho2D(0, 0, w, h);
+        batch.begin();
+        objectiveFont.setColor(1f, 0.85f, 0.3f, 1f);
+        objectiveFont.draw(batch, "Riding the jeepney to " + rideTo.getName() + "...", 0, h / 2f + 30f, w, Align.center, false);
+        objectiveFont.setColor(Color.WHITE);
+        objectiveFont.draw(batch, "+" + Math.round(rideMinutes) + " minutes", 0, h / 2f - 10f, w, Align.center, false);
+        if (!rideMessage.isEmpty()) {
+            objectiveFont.setColor(1f, 0.5f, 0.4f, 1f);
+            objectiveFont.draw(batch, rideMessage, 0, h / 2f - 60f, w, Align.center, false);
+            objectiveFont.setColor(Color.WHITE);
+        }
+        batch.end();
+    }
+
+    // ---- items ----
+
+    // picking/using slots, and the items that work by themselves (umbrella, raincoat, radio, flashlight)
+    private void updateItems(float delta) {
+        int use = inventory.handleInput(frameScroll, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        if (use >= 0) {
+            useItem(use);
+            itemUsedThisFrame = true;
+        }
+
+        // soaked: rain without a raincoat, or with only an umbrella in the wind (it flips inside out)
+        boolean raining = weather.getRain() > 0f;
+        boolean raincoat = gameState.has(ItemCatalog.RAINCOAT);
+        boolean umbrellaWorks = gameState.has(ItemCatalog.UMBRELLA) && !weather.isWindy();
+        player.setSoaked(raining && !raincoat && !umbrellaWorks);
+        if (raining && raincoat) gameState.itemsHelped.add(ItemCatalog.RAINCOAT);
+        else if (raining && umbrellaWorks) gameState.itemsHelped.add(ItemCatalog.UMBRELLA);
+        if (raining && weather.isWindy() && gameState.has(ItemCatalog.UMBRELLA) && !raincoat) talkEvent("umbrella");
+
+        if (gameState.has(ItemCatalog.RADIO) && hazards.hasDangerToday()) gameState.itemsHelped.add(ItemCatalog.RADIO);
+        if (gameState.has(ItemCatalog.FLASHLIGHT) && weather.getDarkness() > 0.2f) gameState.itemsHelped.add(ItemCatalog.FLASHLIGHT);
+
+        updateGpsGrid();   // only does something when the Radio was just bought (or lost)
+    }
+
+    // F (or the slot number again) on a slot
+    private void useItem(int slot) {
+        if (slot >= gameState.bag.size()) {
+            inventory.showMessage("This slot is empty.", Color.WHITE);
+            return;
+        }
+        Item item = gameState.bag.get(slot);
+        switch (item.name) {
+            case ItemCatalog.WATER:
+                player.addStamina(WATER_STAMINA);
+                gameState.bag.remove(slot);
+                gameState.itemsHelped.add(item.name);
+                sound.play(SoundEffect.USED_ITEM);
+                inventory.showMessage("+" + (int) WATER_STAMINA + " stamina", ITEM_GOOD);
+                break;
+            case ItemCatalog.SNACK:
+                player.addStamina(SNACK_STAMINA);
+                player.freeze(SNACK_EAT_TIME);
+                gameState.bag.remove(slot);
+                gameState.itemsHelped.add(item.name);
+                sound.play(SoundEffect.USED_ITEM);
+                inventory.showMessage("Eating... +" + (int) SNACK_STAMINA + " stamina", ITEM_GOOD);
+                break;
+            case ItemCatalog.FIRST_AID:
+                if (!player.isHurt()) {
+                    inventory.showMessage("You're not hurt. Keep it for later.", Color.WHITE);
+                    break;
+                }
+                player.setHurt(false);
+                gameState.bag.remove(slot);
+                gameState.itemsHelped.add(item.name);
+                sound.play(SoundEffect.USED_ITEM);
+                inventory.showMessage("Treated! Walking normally again.", ITEM_GOOD);
+                break;
+            default:
+                inventory.showMessage(item.name + " works by itself while it's in your bag.", Color.WHITE);
+        }
+    }
+
+    // today's GPS grid: around fallen branches always, and around floods too if you carry the Radio.
+    // Rebuilt only when the Radio comes or goes (it takes a moment).
+    private void updateGpsGrid() {
+        boolean radio = gameState.has(ItemCatalog.RADIO);
+        if (radio == hadRadio) return;
+        hadRadio = radio;
+        NavGrid todayGrid = baseGrid.copy();
+        for (com.badlogic.gdx.math.Polygon branch : hazards.getTodayBlockerShapes()) todayGrid.block(branch);
+        if (radio) {
+            for (com.badlogic.gdx.math.Polygon flood : hazards.getTodayFloodShapes()) todayGrid.block(flood);
+        }
+        gps.setGrid(todayGrid);
+        gps.refresh(player.getCoreX(), player.getCoreY());   // a tracked route is worked out again on the new grid
+    }
+
     // rain sound, slipping on wet roads, wading in floodwater, and Lily noticing a blocked road
     private void updateStormHazards(float delta, Rectangle feet) {
         if (weather.getRain() > 0f) sound.requestLoop(LoopSound.RAIN);
@@ -1310,6 +1532,7 @@ public class UntilClassGame extends ApplicationAdapter {
         // sprinting on a wet road: sometimes you slip
         if (weather.isSlippery() && player.isSprinting() && MathUtils.random() < SLIP_CHANCE * delta) {
             player.slip(facingX, facingY);
+            sound.play(SoundEffect.SLIP);
             shakeTimer = SHAKE_TIME * 0.5f;
             gameState.addRisk(clockText(), "Slipped on a wet road (running in the rain)");
             talkEvent("slip");
@@ -1338,12 +1561,14 @@ public class UntilClassGame extends ApplicationAdapter {
         shape.setProjectionMatrix(new com.badlogic.gdx.math.Matrix4().setToOrtho2D(0, 0, w, h));
         if (weather.getDarkness() > 0f) {
             shape.begin(ShapeRenderer.ShapeType.Filled);
-            shape.setColor(0.08f, 0.11f, 0.2f, weather.getDarkness());
+            float dark = weather.getDarkness();
+            if (gameState.has(ItemCatalog.FLASHLIGHT)) dark *= FLASHLIGHT_DARKNESS;   // the flashlight helps you see
+            shape.setColor(0.08f, 0.11f, 0.2f, dark);
             shape.rect(0, 0, w, h);
             shape.end();
         }
         if (weather.getRain() > 0f) {
-            if (!showFullMap && !shopScreen.isOpen()) weatherRain.update(delta);
+            if (!showFullMap && !overlayOpen()) weatherRain.update(delta);
             shape.begin(ShapeRenderer.ShapeType.Line);
             weatherRain.draw(shape, weather.getRain());
             shape.end();
@@ -1365,6 +1590,8 @@ public class UntilClassGame extends ApplicationAdapter {
             player.takeHit(awayX >= 0f ? 1f : -1f, 0f);
         }
         gameState.carHits++;
+        player.setHurt(true);   // walks slower until First Aid
+        inventory.showMessage("Hurt! You walk slower. Use First Aid.", ITEM_BAD);
         gameState.addRisk(clockText(), "Hit by a car");
         // TODO (items step): Hurt status
     }
@@ -1402,6 +1629,8 @@ public class UntilClassGame extends ApplicationAdapter {
     // a fresh game from Day 1 (title NEW GAME, or NEW GAME in the pause menu)
     private void newGame() {
         if (shopScreen.isOpen()) shopScreen.close();
+        jeepneyScreen.hide();
+        rideTimer = 0f;
         if (dialogueManager.isActive()) dialogueManager.closeDialogue();
         onAdvisory = false;
         onGoBag = false;
@@ -1428,9 +1657,8 @@ public class UntilClassGame extends ApplicationAdapter {
         todaySolids.clear();
         todaySolids.addAll(solids);
         todaySolids.addAll(hazards.getTodayWalls());          // fallen branches can't be walked through
-        NavGrid todayGrid = baseGrid.copy();
-        for (com.badlogic.gdx.math.Polygon branch : hazards.getTodayBlockerShapes()) todayGrid.block(branch);
-        gps.setGrid(todayGrid);                               // the GPS goes around branches (but not floods!)
+        hadRadio = !gameState.has(ItemCatalog.RADIO);         // forces updateGpsGrid() to run
+        updateGpsGrid();
         wasInFlood = false;
 
         float[] spawn = spawnFor(newDay);
@@ -1580,7 +1808,7 @@ public class UntilClassGame extends ApplicationAdapter {
         else reminderText = "You're " + (-m) + " minutes late!";
         reminderLate = m <= 0;
         reminderTimer = REMINDER_TIME;
-        sound.play(SoundEffect.TIME_LEFT);
+        sound.play(m == 0 ? SoundEffect.TIMES_UP : SoundEffect.TIME_LEFT);   // 7:30 gets its own sound
     }
 
     // coin and amount, right of the stamina bar (call after staminaBar.draw, it says where the bar is)
@@ -1596,7 +1824,21 @@ public class UntilClassGame extends ApplicationAdapter {
         batch.draw(moneyIcon, x, y, size, size);
         String amount = String.valueOf(gameState.money);
         float textY = staminaBar.getY() + staminaBar.getHeight() / 2f + objectiveFont.getCapHeight() / 2f;
+        com.badlogic.gdx.graphics.g2d.GlyphLayout amountLayout = new com.badlogic.gdx.graphics.g2d.GlyphLayout(objectiveFont, amount);
         objectiveFont.draw(batch, amount, x + size + MONEY_TEXT_GAP, textY);
+
+        // statuses after the money: HURT (red) and SOAKED (blue), so you know why you're slow or tired
+        float statusX = x + size + MONEY_TEXT_GAP + amountLayout.width + 24f;
+        if (player.isHurt()) {
+            objectiveFont.setColor(1f, 0.35f, 0.3f, 1f);
+            objectiveFont.draw(batch, "HURT", statusX, textY);
+            statusX += new com.badlogic.gdx.graphics.g2d.GlyphLayout(objectiveFont, "HURT").width + 16f;
+        }
+        if (player.isSoaked()) {
+            objectiveFont.setColor(0.45f, 0.75f, 1f, 1f);
+            objectiveFont.draw(batch, "SOAKED", statusX, textY);
+        }
+        objectiveFont.setColor(Color.WHITE);
         batch.end();
     }
 
@@ -1773,7 +2015,8 @@ public class UntilClassGame extends ApplicationAdapter {
         );
 
         mapRenderer.setView(mapCamera);
-        mapRenderer.render(mapViewLayers);   // everything except the hazard tiles (they are a surprise)
+        // everything except the hazard tiles (a surprise), unless you carry the Radio
+        mapRenderer.render(gameState.has(ItemCatalog.RADIO) ? mapAllLayers : mapViewLayers);
 
         // GPS route and the places (sizes stay the same on screen at any zoom)
         float mapUnitsPerPixel = VIRTUAL_WIDTH * mapCamera.zoom / panelWidth;
@@ -1792,6 +2035,20 @@ public class UntilClassGame extends ApplicationAdapter {
         shape.setColor(Color.WHITE);
         shape.rect(panelX, panelY, panelWidth, panelHeight);
         shape.end();
+
+        // map legend (ui/map_guide_icons.png) in the black area left of the map, top-aligned with it
+        if (mapGuide != null) {
+            float pad = MAP_GUIDE_PAD;
+            float scale = Math.min((panelX - pad * 2) / mapGuide.getWidth(), panelHeight / mapGuide.getHeight());
+            if (scale > 0f) {
+                float w = mapGuide.getWidth() * scale, h = mapGuide.getHeight() * scale;
+                batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
+                batch.begin();
+                batch.setColor(Color.WHITE);
+                batch.draw(mapGuide, pad, panelY + panelHeight - h, w, h);
+                batch.end();
+            }
+        }
 
         // (the school is shown by the GPS school pin, ui/marker_school.png)
 
@@ -1882,7 +2139,8 @@ public class UntilClassGame extends ApplicationAdapter {
         );
 
         mapRenderer.setView(minimapCamera);
-        mapRenderer.render(mapViewLayers);   // everything except the hazard tiles (they are a surprise)
+        // everything except the hazard tiles (a surprise), unless you carry the Radio
+        mapRenderer.render(gameState.has(ItemCatalog.RADIO) ? mapAllLayers : mapViewLayers);
 
         // GPS route on the minimap too (720 game units across 180 pixels)
         float miniUnitsPerPixel = 720f * minimapCamera.zoom / width;
@@ -1945,6 +2203,9 @@ public class UntilClassGame extends ApplicationAdapter {
         eKeyTex.dispose();
         staminaBar.dispose();
         moneyIcon.dispose();
+        inventory.dispose();
+        if (mapGuide != null) mapGuide.dispose();
+        jeepneyScreen.dispose();
         splash.dispose();
         traffic.dispose();
         sound.dispose();

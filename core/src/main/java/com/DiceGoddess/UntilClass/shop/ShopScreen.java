@@ -2,6 +2,7 @@ package com.DiceGoddess.UntilClass.shop;
 
 import com.DiceGoddess.UntilClass.GameState;
 import com.DiceGoddess.UntilClass.Item;
+import com.DiceGoddess.UntilClass.ItemCatalog;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
@@ -258,8 +259,7 @@ public class ShopScreen {
         } else if (!gameState.spend(item.price)) {
             showMessage("Not enough money!");
         } else {
-            // TODO (items step): which items are used with a number key
-            gameState.bag.add(new Item(item.name, item.description, item.iconPath, false, false));
+            gameState.bag.add(ItemCatalog.create(item.name));
             boughtThisVisit = true;
             showMessage("Bought " + item.name + "!", green);
         }
@@ -436,8 +436,11 @@ public class ShopScreen {
 
     private void drawIcon(Texture icon, float x, float y) {
         if (icon == null) return;
-        float w = icon.getWidth() * ICON_SCALE;
-        float h = icon.getHeight() * ICON_SCALE;
+        // any picture size fits: shrunk or grown to the size of a 32x32 icon at ICON_SCALE
+        float box = 32f * ICON_SCALE;
+        float scale = Math.min(box / icon.getWidth(), box / icon.getHeight());
+        float w = icon.getWidth() * scale;
+        float h = icon.getHeight() * scale;
         batch.draw(icon, x + (slotSize() - w) / 2f, y + (slotSize() - h) / 2f, w, h);
     }
 

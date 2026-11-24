@@ -162,6 +162,14 @@ public class ResultsScreen {
         }
         smallFont.setColor(Color.WHITE);
 
+        // which items helped today (Go-Bag preparation pays off)
+        if (!gameState.itemsHelped.isEmpty()) {
+            y -= 6f;
+            smallFont.setColor(GREEN);
+            smallFont.draw(batch, "Items that helped: " + String.join(", ", gameState.itemsHelped), LABEL_X, y);
+            smallFont.setColor(Color.WHITE);
+        }
+
         // the message
         font.setColor(ORANGE);
         font.draw(batch, message(), px + 50f, py + 130f, PANEL_W - 100f, Align.center, true);

@@ -292,6 +292,33 @@ public class Hazards {
         return shapes;
     }
 
+    // today's deep floodwater as shapes (with the Radio, the GPS goes around them too)
+    public List<Polygon> getTodayFloodShapes() {
+        ArrayList<Polygon> shapes = new ArrayList<>();
+        for (Water w : todayWater) {
+            if (w.zone.getType() == WaterType.FLOOD) shapes.add(new Polygon(w.vertices));
+        }
+        for (TileHazard t : todayTileWater) {
+            if (t.water != WaterType.FLOOD) continue;
+            for (int row = 0; row < t.layer.getHeight(); row++) {
+                for (int col = 0; col < t.layer.getWidth(); col++) {
+                    if (t.layer.getCell(col, row) == null) continue;
+                    float x = col * tileSize, y = row * tileSize;
+                    shapes.add(new Polygon(new float[]{x, y, x + tileSize, y, x + tileSize, y + tileSize, x, y + tileSize}));
+                }
+            }
+        }
+        return shapes;
+    }
+
+    // are there floods or blocked roads today? (the Radio warns about them)
+    public boolean hasDangerToday() {
+        if (!todayBlockers.isEmpty()) return true;
+        for (Water w : todayWater) if (w.zone.getType() == WaterType.FLOOD) return true;
+        for (TileHazard t : todayTileWater) if (t.water == WaterType.FLOOD) return true;
+        return false;
+    }
+
     // slowest water speed under the feet today (1 = dry)
     public float speedMultiplierAt(Rectangle feet) {
         float slowest = 1f;

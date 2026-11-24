@@ -20,7 +20,8 @@ public class TutorialHints {
         MOVE("Use", "ui/wasd_keys.png", 48f, "to move"),
         SPRINT("Hold", "ui/key_shift.png", 32f, "to run (uses stamina)"),
         MAP("Press", "ui/key_m.png", 32f, "to open the map"),
-        SHOP("Press", "ui/key_e.png", 32f, "at a store to shop");
+        SHOP("Press", "ui/key_e.png", 32f, "at a store to shop"),
+        USE("", null, 32f, "Pick an item with 1-4, press F to use it");
 
         final String before, key, after;
         final float keyHeight;
@@ -81,7 +82,8 @@ public class TutorialHints {
     }
 
     // mapOpen / shopOpen: is the full map / a shop open right now
-    public void update(float delta, Player player, boolean mapOpen, boolean shopOpen) {
+    // itemUsed: an item was used this frame
+    public void update(float delta, Player player, boolean mapOpen, boolean shopOpen, boolean itemUsed) {
         if (step < 0 || step >= Hint.values().length) return;
 
         float moved = (float) Math.hypot(player.getX() - lastX, player.getY() - lastY);
@@ -107,8 +109,11 @@ public class TutorialHints {
             case MAP:
                 done = mapOpen;
                 break;
-            default: // SHOP
+            case SHOP:
                 done = shopOpen;
+                break;
+            default: // USE
+                done = itemUsed;
                 break;
         }
 

@@ -19,17 +19,8 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 // "Pack Up Your Bag": the player picks 4 of the 8 items before the day starts.
 public class GoBagScreen {
 
-    // ---- the items you can pick (edit here) ----
-    private static final Item[] ITEMS = {
-        new Item("Water",      "Restores stamina when used.",     "ui/item_water.png",      false, true),
-        new Item("Snack",      "Stamina drains slower.",          "ui/item_snack.png",      false, false),
-        new Item("First Aid",  "Restores safety when used.",      "ui/item_firstaid.png",   false, true),
-        new Item("Raincoat",   "Take less damage from the storm.", "ui/item_raincoat.png",  false, false),
-        new Item("School ID",  "Required for school.",            "ui/item_id.png",         true,  false),
-        new Item("Flashlight", "Lights up the dark.",             "ui/item_flashlight.png", false, false),
-        new Item("Radio",      "Warns you about hazards.",        "ui/item_radio.png",      false, false),
-        new Item("Whistle",    "Call for help.",                  "ui/item_whistle.png",    false, true),
-    };
+    // ---- the items you can pick: every item in ItemCatalog (edit them there) ----
+    private static final Item[] ITEMS = ItemCatalog.all();
 
     // ---- change these numbers to adjust the look ----
     private static final float SCREEN_W = 1280f;
@@ -391,15 +382,20 @@ public class GoBagScreen {
     }
 
     // draw an item icon centered in the slot whose bottom-left is (x, y)
+    // any picture size fits: shrunk or grown to the size of a 32x32 icon at ICON_SCALE
     private void drawIcon(Texture icon, float x, float y) {
-        float w = icon.getWidth() * ICON_SCALE;
-        float h = icon.getHeight() * ICON_SCALE;
+        if (icon == null) return;
+        float box = 32f * ICON_SCALE;
+        float scale = Math.min(box / icon.getWidth(), box / icon.getHeight());
+        float w = icon.getWidth() * scale;
+        float h = icon.getHeight() * scale;
         batch.draw(icon, x + (slotSize() - w) / 2f, y + (slotSize() - h) / 2f, w, h);
     }
 
+    // by name, so bought items (copies) get their picture too
     private Texture iconFor(Item item) {
         for (int i = 0; i < ITEMS.length; i++) {
-            if (ITEMS[i] == item) return icons[i];
+            if (ITEMS[i].name.equals(item.name)) return icons[i];
         }
         return null;
     }

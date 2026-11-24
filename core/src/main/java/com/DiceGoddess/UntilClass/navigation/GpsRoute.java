@@ -46,6 +46,8 @@ public class GpsRoute {
     private static final float ARRIVE = 110f;          // the route clears when you are this close (game units)
     private static final float OFF_ROUTE = 100f;       // further than this from the line: find a new route
     private static final float CHECK_TIME = 0.25f;     // how often the route is checked (seconds)
+    private static final float REROUTE_TIME = 0.5f;    // while walking, the best route from where you are is found this often
+    private static final float REROUTE_MOVE = 24f;     // ...but only if you moved at least this far since the last one
     // --------------------------------------------
 
     // icon color for each type
@@ -78,6 +80,8 @@ public class GpsRoute {
     private Destination tracked;
     private List<Vector2> path = new ArrayList<>();
     private float checkTimer = 0f;
+    private float rerouteTimer = 0f;
+    private float routeFromX, routeFromY;   // where the player was when the route was last worked out
     private float time = 0f;
 
     // scale = how much bigger the map is drawn than in Tiled (2 in this game)
@@ -154,8 +158,18 @@ public class GpsRoute {
         this.grid = grid;
     }
 
+    // work the tracked route out again (after the grid changed); does nothing if nothing is tracked
+    public void refresh(float playerX, float playerY) {
+        if (tracked != null) reroute(playerX, playerY);
+    }
+
     public Destination getTracked() {
         return tracked;
+    }
+
+    // every place from the destinations layer
+    public List<Destination> getDestinations() {
+        return destinations;
     }
 
     // keeps the route starting at the player; call every frame of gameplay
@@ -165,6 +179,15 @@ public class GpsRoute {
 
         if (Vector2.dst(playerX, playerY, tracked.getX(), tracked.getY()) < ARRIVE) {
             clear();   // arrived
+            return;
+        }
+
+        // every REROUTE_TIME while walking: the best route from where you are NOW (so taking another
+        // street gives a new route from there, instead of pointing back to the old one)
+        rerouteTimer -= delta;
+        if (rerouteTimer <= 0f && Vector2.dst(playerX, playerY, routeFromX, routeFromY) > REROUTE_MOVE) {
+            rerouteTimer = REROUTE_TIME;
+            reroute(playerX, playerY);
             return;
         }
 
@@ -197,6 +220,8 @@ public class GpsRoute {
     }
 
     private void reroute(float playerX, float playerY) {
+        routeFromX = playerX;
+        routeFromY = playerY;
         path = grid.findPath(playerX, playerY, tracked.getX(), tracked.getY());
         if (path.isEmpty()) Gdx.app.log("GPS", "no walkable route to " + tracked.getName());
     }

@@ -45,6 +45,10 @@ Lily: You're literally running!
 Lily: Ew, my shoes!
 Andrew: Go around the puddles next time.
 
+# day2_map_jeepney
+Lily: At least we won't get soaked!
+Andrew: That's the idea.
+
 # day2_map_slip
 Lily: Kuya! Are you okay?!
 Lily: See? That's why Mom said don't run.

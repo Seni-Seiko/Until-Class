@@ -28,6 +28,10 @@ Andrew: ...Let me check the map.
 Lily: Kuya, stop! Mom said not to go in!
 Andrew: ...You're right. We don't know how deep it is. Let's find another way.
 
+# day3_map_jeepney
+Lily: That wasn't even our stop...
+Andrew: Floods change the routes too. We walk from here.
+
 # day3_map_slip
 Lily: Kuya! The road's too slippery to run!
 
