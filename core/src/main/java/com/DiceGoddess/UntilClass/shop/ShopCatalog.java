@@ -37,6 +37,36 @@ public class ShopCatalog {
             item("First Aid", "Restores safety when used.", 60, "ui/item_firstaid.png")
         ));
 
+        add(new Shop("sari_4", "DALI",
+            item("Water", "Restores stamina when used.", 15, "ui/item_water.png"),
+            item("Snack", "Stamina drains slower.", 12, "ui/item_snack.png"),
+            item("Raincoat", "Take less damage from the storm.", 40, "ui/item_raincoat.png")
+        ));
+
+        add(new Shop("sari_7", "O!SAVE",
+            item("Water", "Restores stamina when used.", 15, "ui/item_water.png"),
+            item("Snack", "Stamina drains slower.", 12, "ui/item_snack.png"),
+            item("Flashlight", "Lights up the dark.", 80, "ui/item_flashlight.png")
+        ));
+
+        add(new Shop("sari_8", "7/11",
+            item("Water", "Restores stamina when used.", 15, "ui/item_water.png"),
+            item("Snack", "Stamina drains slower.", 12, "ui/item_snack.png"),
+            item("First Aid", "Restores safety when used.", 60, "ui/item_firstaid.png"),
+            item("Raincoat", "Take less damage from the storm.", 40, "ui/item_raincoat.png")
+        ));
+
+        add(new Shop("sari_9", "CORNER VARIETY",
+            item("Snack", "Stamina drains slower.", 12, "ui/item_snack.png"),
+            item("Whistle", "Call for help.", 20, "ui/item_whistle.png"),
+            item("Radio", "Warns you about hazards.", 120, "ui/item_radio.png")
+        ));
+
+        add(new Shop("sari_11", "SUKI STORE",
+            item("Water", "Restores stamina when used.", 15, "ui/item_water.png"),
+            item("Snack", "Stamina drains slower.", 12, "ui/item_snack.png")
+        ));
+
         // market vendors (NPCs on the Tiled "npcs" layer, shop_id property)
         add(new Shop("market_1", "FRUIT STAND",
             item("Water", "Restores stamina when used.", 15, "ui/item_water.png"),
@@ -55,9 +85,9 @@ public class ShopCatalog {
         ));
     }
 
-    // returns null if there is no shop with this id
+    // returns null if there is no shop with this id (spaces at the ends are ignored, "sari_8 " = "sari_8")
     public static Shop get(String shopId) {
-        return SHOPS.get(shopId);
+        return shopId == null ? null : SHOPS.get(shopId.trim());
     }
 
     private static void add(Shop shop) {

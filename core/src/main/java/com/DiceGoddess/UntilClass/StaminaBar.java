@@ -39,6 +39,21 @@ public class StaminaBar {
         texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
     }
 
+    // where the bar was last drawn (screen pixels), so other HUD parts can sit next to it
+    private float lastRight, lastY, lastHeight;
+
+    public float getRight() {
+        return lastRight;
+    }
+
+    public float getY() {
+        return lastY;
+    }
+
+    public float getHeight() {
+        return lastHeight;
+    }
+
     public void draw(SpriteBatch batch, ShapeRenderer shape, Player player) {
         float screenWidth = Gdx.graphics.getWidth();
         float screenHeight = Gdx.graphics.getHeight();
@@ -48,6 +63,9 @@ public class StaminaBar {
         float height = texture.getHeight() * scale;
         float x = MARGIN * scale;
         float y = screenHeight - height - MARGIN * scale;
+        lastRight = x + width;
+        lastY = y;
+        lastHeight = height;
 
         float percentage = player.getStamina() / player.getMaxStamina();
         percentage = Math.max(0f, Math.min(1f, percentage));

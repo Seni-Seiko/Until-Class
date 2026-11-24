@@ -9,6 +9,20 @@ public class GameState {
     public int day = 1;
     public boolean isFemale = false;
     public ArrayList<Item> bag = new ArrayList<>();
+    public int money = 0;           // pesos; carries over to the next day
+    public int moneySpentToday = 0; // for the results screen
+
+    // pay for something. returns false (and pays nothing) if there isn't enough money
+    public boolean spend(int amount) {
+        if (amount > money) return false;
+        money -= amount;
+        moneySpentToday += amount;
+        return true;
+    }
+
+    public boolean isBagFull() {
+        return bag.size() >= BAG_SIZE;
+    }
 
     // put an item in the bag. returns false if the bag is full or it is already packed
     public boolean pack(Item item) {

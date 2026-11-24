@@ -24,7 +24,7 @@ import java.util.Map;
 
 // Sari-sari store window. Same look as "Pack Up Your Bag" (GoBagScreen), drawn over the game:
 // left = your portrait and what is in your bag, right = what the store sells, bottom = BUY / LEAVE.
-// Buying is not hooked up yet. E or Esc closes it.
+// BUY pays for the item under the cursor and puts it in the bag. E or Esc closes it.
 public class ShopScreen {
 
     // ---- change these numbers to adjust the look (same as GoBagScreen) ----
@@ -39,6 +39,7 @@ public class ShopScreen {
     private static final float PORTRAIT_X = 110f, PORTRAIT_TOP_Y = 570f, PORTRAIT_SCALE = 3f;
     private static final float BACKPACK_X = 290f, BACKPACK_Y = 410f, BACKPACK_SCALE = 4f;
     private static final float COUNTER_X = 440f, COUNTER_Y = 490f;
+    private static final float MONEY_BELOW_COUNTER = 50f;          // "MONEY: P50" under the 2/4 counter
     private static final float BAG_X = 110f, BAG_Y = 290f;           // bottom-left of the first bag slot
 
     // right side
@@ -86,11 +87,14 @@ public class ShopScreen {
     private boolean onMenu = false;   // false = cursor is on the item grid, true = on the bottom menu
     private int cursor = 0;           // which grid item the keyboard is on
     private int selected = 0;         // which menu word is selected
-    private float messageTimer = 0f;  // > 0 while the red message shows
+    private float messageTimer = 0f;  // > 0 while the message shows
     private String message = "";
+    private boolean boughtThisVisit = false;
 
     private final Color orange = new Color(1f, 0.6f, 0.2f, 1f);
     private final Color red = new Color(1f, 0.25f, 0.25f, 1f);
+    private final Color green = new Color(0.45f, 0.9f, 0.4f, 1f);
+    private Color messageColor = red;
     private final GlyphLayout layout = new GlyphLayout();
     private final Vector3 mouse = new Vector3();
     private int lastMouseX = -1, lastMouseY = -1;
@@ -164,6 +168,7 @@ public class ShopScreen {
         cursor = 0;
         selected = 0;
         messageTimer = 0f;
+        boughtThisVisit = false;
         viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
         lastMouseX = Gdx.input.getX();
         lastMouseY = Gdx.input.getY();
@@ -232,17 +237,37 @@ public class ShopScreen {
     // ---- actions ----
 
     private void showMessage(String text) {
+        showMessage(text, red);
+    }
+
+    private void showMessage(String text, Color color) {
         message = text;
+        messageColor = color;
         messageTimer = MESSAGE_TIME;
     }
 
-    // placeholder until there is money and buying
+    // buys the item under the cursor: pays for it and puts it in the bag
     private void tryBuy() {
         if (items().isEmpty()) {
             showMessage("Nothing to buy here!");
-        } else {
-            showMessage("Buying is coming soon!");
+            return;
         }
+        ShopItem item = items().get(cursor);
+        if (gameState.isBagFull()) {
+            showMessage("Your bag is full!");
+        } else if (!gameState.spend(item.price)) {
+            showMessage("Not enough money!");
+        } else {
+            // TODO (items step): which items are used with a number key
+            gameState.bag.add(new Item(item.name, item.description, item.iconPath, false, false));
+            boughtThisVisit = true;
+            showMessage("Bought " + item.name + "!", green);
+        }
+    }
+
+    // true if something was bought since the shop was opened (the game plays the "buy" pop-up line)
+    public boolean boughtThisVisit() {
+        return boughtThisVisit;
     }
 
     // call once per frame while open (the game is frozen behind it)
@@ -386,6 +411,11 @@ public class ShopScreen {
 
         font.draw(batch, gameState.bag.size() + "/" + GameState.BAG_SIZE, COUNTER_X, COUNTER_Y);
 
+        // money ("P" for pesos: the pixel font has no peso sign)
+        smallFont.setColor(orange);
+        smallFont.draw(batch, "MONEY: P" + gameState.money, COUNTER_X, COUNTER_Y - MONEY_BELOW_COUNTER);
+        smallFont.setColor(Color.WHITE);
+
         for (int i = 0; i < GameState.BAG_SIZE; i++) {
             batch.draw(slot, bagX(i), BAG_Y, slotSize(), slotSize());
             if (i < gameState.bag.size()) {
@@ -465,7 +495,7 @@ public class ShopScreen {
         }
 
         if (messageTimer > 0) {
-            smallFont.setColor(red);
+            smallFont.setColor(messageColor);
             smallFont.draw(batch, message, MESSAGE_X, MESSAGE_Y);
             smallFont.setColor(Color.WHITE);
         }

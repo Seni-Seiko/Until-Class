@@ -15,18 +15,20 @@ import com.badlogic.gdx.math.Matrix4;
 public class TutorialHints {
 
     // ---- the tips, in order: words before the key picture, the key picture, words after ----
-    // (key = null: no picture, just the words)
+    // (key = null: no picture, just the words; keyHeight = how tall the key picture is drawn)
     private enum Hint {
-        MOVE("", null, "WASD to move"),
-        SPRINT("Hold", "ui/key_shift.png", "to run (uses stamina)"),
-        MAP("Press", "ui/key_m.png", "to open the map"),
-        SHOP("Press", "ui/key_e.png", "at a store to shop");
+        MOVE("Use", "ui/wasd_keys.png", 48f, "to move"),
+        SPRINT("Hold", "ui/key_shift.png", 32f, "to run (uses stamina)"),
+        MAP("Press", "ui/key_m.png", 32f, "to open the map"),
+        SHOP("Press", "ui/key_e.png", 32f, "at a store to shop");
 
         final String before, key, after;
+        final float keyHeight;
 
-        Hint(String before, String key, String after) {
+        Hint(String before, String key, float keyHeight, String after) {
             this.before = before;
             this.key = key;
+            this.keyHeight = keyHeight;
             this.after = after;
         }
     }
@@ -37,7 +39,6 @@ public class TutorialHints {
     private static final float GAP = 0.8f;            // pause before the next tip shows
     private static final float GIVE_UP = 30f;         // a tip goes away after this many seconds anyway
     private static final float BOX_Y = 140f;          // from the bottom of the screen (above the pop-up lines)
-    private static final float KEY_HEIGHT = 32f;      // key pictures are drawn this tall
     private static final float SPACE = 10f;           // between words and the key picture
     private static final float PAD_X = 20f, PAD_Y = 12f;
     // --------------------------------------------
@@ -121,12 +122,13 @@ public class TutorialHints {
         // width of: words + key + words
         float beforeW = textWidth(font, hint.before);
         float afterW = textWidth(font, hint.after);
-        float keyW = key == null ? 0f : key.getWidth() * (KEY_HEIGHT / key.getHeight());
+        float keyH = key == null ? font.getCapHeight() : hint.keyHeight;
+        float keyW = key == null ? 0f : key.getWidth() * (keyH / key.getHeight());
         float contentW = beforeW + afterW + keyW;
         if (key != null && !hint.before.isEmpty()) contentW += SPACE;
         if (key != null && !hint.after.isEmpty()) contentW += SPACE;
 
-        float h = KEY_HEIGHT + PAD_Y * 2;
+        float h = keyH + PAD_Y * 2;
         float w = contentW + PAD_X * 2;
         float x = (screenW - w) / 2f;
 
@@ -146,14 +148,14 @@ public class TutorialHints {
         batch.begin();
         batch.setColor(Color.WHITE);
         font.setColor(Color.WHITE);
-        float textY = BOX_Y + PAD_Y + KEY_HEIGHT / 2f + font.getCapHeight() / 2f;   // words centred on the key
+        float textY = BOX_Y + PAD_Y + keyH / 2f + font.getCapHeight() / 2f;   // words centred on the key
         float cx = x + PAD_X;
         if (!hint.before.isEmpty()) {
             font.draw(batch, hint.before, cx, textY);
             cx += beforeW + (key != null ? SPACE : 0f);
         }
         if (key != null) {
-            batch.draw(key, cx, BOX_Y + PAD_Y, keyW, KEY_HEIGHT);
+            batch.draw(key, cx, BOX_Y + PAD_Y, keyW, keyH);
             cx += keyW + (!hint.after.isEmpty() ? SPACE : 0f);
         }
         font.draw(batch, hint.after, cx, textY);

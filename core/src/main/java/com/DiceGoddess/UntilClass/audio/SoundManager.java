@@ -32,27 +32,44 @@ public class SoundManager {
 
     public SoundManager() {
         for (SoundEffect effect : SoundEffect.values()) {
-            if (exists(effect.getPath())) {
-                sounds.put(effect, Gdx.audio.newSound(Gdx.files.internal(effect.getPath())));
+            String path = findFile(effect.getPath());
+            if (path != null) {
+                try {
+                    sounds.put(effect, Gdx.audio.newSound(Gdx.files.internal(path)));
+                } catch (Exception e) {   // e.g. a 24-bit .wav: skip it instead of crashing the game
+                    Gdx.app.error("Sound", "can't play " + path + ", skipped: " + e.getMessage());
+                }
             }
             cooldowns.put(effect, 0f);
         }
         for (LoopSound loop : LoopSound.values()) {
-            if (exists(loop.getPath())) {
-                Music music = Gdx.audio.newMusic(Gdx.files.internal(loop.getPath()));
-                music.setLooping(loop.isRepeat());
-                music.setVolume(0f);
-                loops.put(loop, music);
+            String path = findFile(loop.getPath());
+            if (path != null) {
+                try {
+                    Music music = Gdx.audio.newMusic(Gdx.files.internal(path));
+                    music.setLooping(loop.isRepeat());
+                    music.setVolume(0f);
+                    loops.put(loop, music);
+                } catch (Exception e) {   // e.g. a 24-bit .wav: skip it instead of crashing the game
+                    Gdx.app.error("Sound", "can't play " + path + ", skipped: " + e.getMessage());
+                }
             }
             loopFade.put(loop, 0f);
         }
         Gdx.app.log("Sound", "Loaded " + sounds.size() + " sound effects, " + loops.size() + " loops");
     }
 
-    private static boolean exists(String path) {
-        if (Gdx.files.internal(path).exists()) return true;
+    // the file to load: the path as written, or the same name as .ogg / .mp3 / .wav
+    // (so a sound can be swapped for a smaller format without changing the code). null if none exists.
+    private static String findFile(String path) {
+        if (Gdx.files.internal(path).exists()) return path;
+        int dot = path.lastIndexOf('.');
+        String base = dot > 0 ? path.substring(0, dot) : path;
+        for (String ext : new String[]{".ogg", ".mp3", ".wav"}) {
+            if (Gdx.files.internal(base + ext).exists()) return base + ext;
+        }
         Gdx.app.log("Sound", "missing file, skipped: " + path);
-        return false;
+        return null;
     }
 
     // plays a one-shot sound, unless it played less than its cooldown ago

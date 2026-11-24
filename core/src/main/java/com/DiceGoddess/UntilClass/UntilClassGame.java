@@ -25,6 +25,9 @@ import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
 import com.DiceGoddess.UntilClass.world.WaterZoneManager;
 import com.DiceGoddess.UntilClass.npc.NpcManager;
+import com.DiceGoddess.UntilClass.navigation.Destination;
+import com.DiceGoddess.UntilClass.navigation.GpsRoute;
+import com.DiceGoddess.UntilClass.navigation.NavGrid;
 import com.DiceGoddess.UntilClass.traffic.TrafficEvent;
 import com.DiceGoddess.UntilClass.traffic.TrafficManager;
 import com.DiceGoddess.UntilClass.traffic.Vehicle;
@@ -83,8 +86,6 @@ public class UntilClassGame extends ApplicationAdapter {
     private SpriteBatch batch;
     private TestWall wall;
     private OrthographicCamera camera;
-    private float schoolMarkerBlinkTimer = 0f;
-    private boolean schoolMarkerVisible = true;
     private World world;
     private int lastChunkX;
     private int lastChunkY;
@@ -147,6 +148,11 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final int OBJECTIVE_FONT_SIZE = 24;
     private static final float OBJECTIVE_X = 24f;          // from the left edge of the screen
     private static final float OBJECTIVE_FROM_TOP = 95f;   // from the top edge (stamina bar ends at about 60)
+    // ---- money (coin + amount) right of the stamina bar ----
+    private static final float MONEY_ICON_SIZE = 1f;    // coin height compared to the stamina bar (1 = same height)
+    private static final float MONEY_GAP = 0.4f;        // space between the bar and the coin (x the bar's height)
+    private static final float MONEY_TEXT_GAP = 8f;     // space between the coin and the amount (pixels)
+    private Texture moneyIcon;
     private Texture girlIndicator, boyIndicator;  // map markers for the player (pointy end is the top)
     private ArrayList<MapInteraction> mapInteractions = new ArrayList<>(); // from the Tiled "interactions" layer
     private MapInteraction currentInteraction;  // the one the player is standing in, or null
@@ -159,6 +165,12 @@ public class UntilClassGame extends ApplicationAdapter {
     private TrafficManager traffic;        // vehicles on the Tiled "traffic" lanes
     private SoundManager sound;            // all sound effects and loops
     private NpcManager npcs;               // vendors etc. from the Tiled "npcs" layer
+    private GpsRoute gps;                  // cyan route to a place picked on the full map
+    private Destination mapHover;          // GPS place under the mouse on the full map
+    private boolean mapMouseWasDown = false;
+    private float mapPressX, mapPressY;    // where the left button went down (screen, y up)
+    private boolean mapDragged = false;    // moved too far while held: it was a drag, not a click
+    private static final float CLICK_MAX_MOVE = 6f;  // pixels the mouse may move and still count as a click
     private float scrollAmount = 0f;  // wheel movement since last frame, filled in by the input listener
     private float frameScroll = 0f;   // wheel movement for this frame (+ = scrolled down / toward you)
     private static final float MAP_SCROLL_ZOOM = 1.15f;  // how much one wheel notch zooms the full map
@@ -180,6 +192,8 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final String[] DAY_SPAWNS = {
         null, "player_spawn", "spawn_market", "spawn_lola", "player_spawn", "player_spawn"
     };
+    // money given each morning, in pesos (index = day number); it adds to what is left from yesterday
+    private static final int[] DAY_MONEY = {0, 50, 60, 40, 30, 30};
     private static final float GOAL_LEAVE_DISTANCE = 400f;  // "goal: home" counts once you walked this far away...
     private static final float GOAL_REACH_DISTANCE = 150f;  // ...and came back this close
     // screen shake when a vehicle hits the player
@@ -361,6 +375,9 @@ public class UntilClassGame extends ApplicationAdapter {
         mapWidth = mapTilesWide * tileWidth * 2f;
         mapHeight = mapTilesHigh * tileHeight * 2f;
 
+        // GPS: walkable grid from every collision rectangle (walls, fences, NPCs), and the places
+        gps = new GpsRoute(map, 2f, new NavGrid(mapWidth, mapHeight, solids));
+
         mapCamera = new OrthographicCamera(VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
         mapCamera.position.set(player.getCoreX(), player.getCoreY(), 0);
         mapCamera.zoom = 3f;
@@ -394,7 +411,7 @@ public class UntilClassGame extends ApplicationAdapter {
         girlIndicator.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         boyIndicator = new Texture("ui/boy_map_indicator.png");
         boyIndicator.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-        pauseMenu = new TitleMenu(new String[]{"RESUME GAME", "OPTIONS", "EXIT GAME"});
+        pauseMenu = new TitleMenu(new String[]{"RESUME GAME", "NEW GAME", "OPTIONS", "EXIT GAME"});
 
         // clock font: same pixel font as the menu, smaller, white with a black outline
         FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal("fonts/menu.ttf"));
@@ -427,6 +444,9 @@ public class UntilClassGame extends ApplicationAdapter {
         eKeyTex = new Texture("ui/e_key.png");
         eKeyTex.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         staminaBar = new StaminaBar();
+        moneyIcon = new Texture("ui/money_icon.png");
+        // the 128x128 coin is drawn much smaller, so smooth it (Nearest makes shrunk pixel art jaggy)
+        moneyIcon.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
 
         camera.update();
 
@@ -653,9 +673,7 @@ public class UntilClassGame extends ApplicationAdapter {
             if (choice != -1) sound.play(SoundEffect.BUTTON_PRESS);   // any main menu button chosen
             if (choice == 0) {                       // NEW GAME: Day 1 morning cutscene
                 onTitle = false;
-                gameState.isFemale = MathUtils.randomBoolean();  // pick the character once per new game
-                gameState.bag.clear();                          // start with an empty bag
-                startDay(1);
+                newGame();
             }
             if (choice == 3) Gdx.app.exit();        // QUIT GAME
             return;
@@ -709,19 +727,15 @@ public class UntilClassGame extends ApplicationAdapter {
             sound.requestLoop(LoopSound.MENU_MUSIC);   // music while the pause menu is open
             int choice = pauseMenu.render(delta);
             if (choice == 0 || Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) paused = false; // RESUME GAME
-            // choice 1 is OPTIONS: nothing there yet
-            if (choice == 2) Gdx.app.exit();         // EXIT GAME
+            if (choice == 1) {                       // NEW GAME: start over from the Day 1 morning
+                paused = false;
+                newGame();
+            }
+            // choice 2 is OPTIONS: nothing there yet
+            if (choice == 3) Gdx.app.exit();         // EXIT GAME
             return;
         }
 
-
-        schoolMarkerBlinkTimer += delta;
-
-        if (schoolMarkerBlinkTimer >= 0.75f) {
-            schoolMarkerBlinkTimer = 0f;
-        }
-
-        schoolMarkerVisible = schoolMarkerBlinkTimer < 0.375f;
 
         // the clock stops while shopping or reading a dialogue
         if (!shopScreen.isOpen() && !dialogueManager.isActive()) {
@@ -778,6 +792,7 @@ public class UntilClassGame extends ApplicationAdapter {
         }
 
         if (showFullMap) {
+            sound.requestLoop(LoopSound.MAP_MUSIC);   // map music while the full map is open (fades out when closed)
             float deltaTime = Gdx.graphics.getDeltaTime();
             float panAmount = MAP_PAN_SPEED * mapCamera.zoom * deltaTime;
 
@@ -857,6 +872,8 @@ public class UntilClassGame extends ApplicationAdapter {
 
         if (shopWasOpen) {
             shopScreen.update(delta);  // player is frozen while shopping; E or Esc closes it
+            // just left the shop after buying something: Lily's "buy" line
+            if (!shopScreen.isOpen() && shopScreen.boughtThisVisit()) talkEvent("buy");
         } else if (dialogueManager.isActive()) {
             if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.E)) {
                 dialogueManager.closeDialogue();
@@ -903,6 +920,8 @@ public class UntilClassGame extends ApplicationAdapter {
             checkGoal();
         }
 
+
+        gps.update(delta, player.getCoreX(), player.getCoreY());   // route follows the player
 
         world.update(
             player.getX(),
@@ -1103,6 +1122,7 @@ public class UntilClassGame extends ApplicationAdapter {
         }
 
         staminaBar.draw(batch, shape, player);
+        drawMoney();   // always next to the stamina bar, like the bar itself
 
         // tutorial hint and pop-up lines (they keep running while you walk; hidden behind the map/shop)
         mapTalk.update(delta);
@@ -1218,10 +1238,25 @@ public class UntilClassGame extends ApplicationAdapter {
 
     // ---- story flow ----
 
+    // a fresh game from Day 1 (title NEW GAME, or NEW GAME in the pause menu)
+    private void newGame() {
+        if (shopScreen.isOpen()) shopScreen.close();
+        if (dialogueManager.isActive()) dialogueManager.closeDialogue();
+        onAdvisory = false;
+        onGoBag = false;
+        inCutscene = false;
+        gameState.isFemale = MathUtils.randomBoolean();  // pick the character once per new game
+        gameState.bag.clear();                          // start with an empty bag
+        gameState.money = 0;                            // startDay(1) gives Day 1's money
+        startDay(1);
+    }
+
     // start of a day: everything back to the morning, then the morning cutscene
     private void startDay(int newDay) {
         day = newDay;
         gameState.day = newDay;
+        gameState.money += newDay < DAY_MONEY.length ? DAY_MONEY[newDay] : 0;
+        gameState.moneySpentToday = 0;
 
         float[] spawn = spawnFor(newDay);
         player.resetForNewDay(spawn[0], spawn[1]);
@@ -1233,6 +1268,7 @@ public class UntilClassGame extends ApplicationAdapter {
         showFullMap = false;
         objective = "";
         talkPlayed.clear();
+        gps.clear();
         goalPlace = null;
         goalScene = null;
         goalArmed = false;
@@ -1314,14 +1350,32 @@ public class UntilClassGame extends ApplicationAdapter {
         if (lines != null) mapTalk.play(lines);
     }
 
-    // the current objective, under the stamina bar
+    // the current objective under the stamina bar, and the money under that
     private void drawObjective() {
-        if (objective.isEmpty()) return;
         float screenWidth = Gdx.graphics.getWidth();
         float screenHeight = Gdx.graphics.getHeight();
         batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
         batch.begin();
-        objectiveFont.draw(batch, "> " + objective, OBJECTIVE_X, screenHeight - OBJECTIVE_FROM_TOP);
+        if (!objective.isEmpty()) {
+            objectiveFont.draw(batch, "> " + objective, OBJECTIVE_X, screenHeight - OBJECTIVE_FROM_TOP);
+        }
+        batch.end();
+    }
+
+    // coin and amount, right of the stamina bar (call after staminaBar.draw, it says where the bar is)
+    private void drawMoney() {
+        float screenWidth = Gdx.graphics.getWidth();
+        float screenHeight = Gdx.graphics.getHeight();
+        float size = staminaBar.getHeight() * MONEY_ICON_SIZE;          // as tall as the bar
+        float x = staminaBar.getRight() + staminaBar.getHeight() * MONEY_GAP;
+        float y = staminaBar.getY() + (staminaBar.getHeight() - size) / 2f;   // centred on the bar
+
+        batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
+        batch.begin();
+        batch.draw(moneyIcon, x, y, size, size);
+        String amount = String.valueOf(gameState.money);
+        float textY = staminaBar.getY() + staminaBar.getHeight() / 2f + objectiveFont.getCapHeight() / 2f;
+        objectiveFont.draw(batch, amount, x + size + MONEY_TEXT_GAP, textY);
         batch.end();
     }
 
@@ -1416,6 +1470,29 @@ public class UntilClassGame extends ApplicationAdapter {
         float fromMidX = Gdx.input.getX() - panelX - panelW / 2f;
         float fromMidY = (screenH - Gdx.input.getY()) - panelY - panelH / 2f;
 
+        // GPS: a click (press + release without moving) on a place tracks it / stops tracking it.
+        // Dragging still moves the map.
+        float mouseX = Gdx.input.getX();
+        float mouseY = screenH - Gdx.input.getY();
+        mapHover = gps.findAt(mapCamera, panelX, panelY, panelW, panelH, mouseX, mouseY);
+        boolean down = Gdx.input.isButtonPressed(Input.Buttons.LEFT);
+        if (down && !mapMouseWasDown) {
+            mapPressX = mouseX;
+            mapPressY = mouseY;
+            mapDragged = false;
+        }
+        if (down && com.badlogic.gdx.math.Vector2.dst(mouseX, mouseY, mapPressX, mapPressY) > CLICK_MAX_MOVE) {
+            mapDragged = true;
+        }
+        if (!down && mapMouseWasDown && !mapDragged) {
+            Destination clicked = gps.findAt(mapCamera, panelX, panelY, panelW, panelH, mapPressX, mapPressY);
+            if (clicked != null) {
+                gps.toggle(clicked, player.getCoreX(), player.getCoreY());
+                sound.play(SoundEffect.BUTTON_PRESS);
+            }
+        }
+        mapMouseWasDown = down;
+
         // how many world units one screen pixel covers at the current zoom
         float unitsPerPixelX = VIRTUAL_WIDTH * mapCamera.zoom / panelW;
         float unitsPerPixelY = VIRTUAL_HEIGHT * mapCamera.zoom / panelH;
@@ -1477,6 +1554,11 @@ public class UntilClassGame extends ApplicationAdapter {
         mapRenderer.setView(mapCamera);
         mapRenderer.render();
 
+        // GPS route and the places (sizes stay the same on screen at any zoom)
+        float mapUnitsPerPixel = VIRTUAL_WIDTH * mapCamera.zoom / panelWidth;
+        gps.drawRoute(shape, mapCamera, mapUnitsPerPixel);
+        gps.drawIcons(shape, mapCamera, mapUnitsPerPixel, mapHover);
+
         Gdx.gl.glViewport(
             0,
             0,
@@ -1490,34 +1572,7 @@ public class UntilClassGame extends ApplicationAdapter {
         shape.rect(panelX, panelY, panelWidth, panelHeight);
         shape.end();
 
-        if (schoolPositionLoaded && schoolMarkerVisible) {
-            Gdx.gl.glViewport(
-                (int) panelX,
-                (int) panelY,
-                (int) panelWidth,
-                (int) panelHeight
-            );
-
-            shape.setProjectionMatrix(mapCamera.combined);
-            shape.begin(ShapeRenderer.ShapeType.Filled);
-
-            float markerScale = mapCamera.zoom;
-
-            shape.setColor(Color.BLACK);
-            shape.circle(schoolX, schoolY, 30f * markerScale);
-
-            shape.setColor(new Color(1f, 0.75f, 0.2f, 1f));
-            shape.circle(schoolX, schoolY, 24f * markerScale);
-
-            shape.end();
-
-            Gdx.gl.glViewport(
-                0,
-                0,
-                Gdx.graphics.getWidth(),
-                Gdx.graphics.getHeight()
-            );
-        }
+        // (the school is shown by the GPS school pin, ui/marker_school.png)
 
         // player indicator (always shown, does not blink)
         Gdx.gl.glViewport((int) panelX, (int) panelY, (int) panelWidth, (int) panelHeight);
@@ -1527,7 +1582,17 @@ public class UntilClassGame extends ApplicationAdapter {
         float tileOnScreen = MAP_TILE_WORLD * panelWidth / (VIRTUAL_WIDTH * clampedZoom);
         float indicatorScale = MAP_INDICATOR_TILES * tileOnScreen / girlIndicator.getWidth();
         drawPlayerIndicator(mapCamera, panelX, panelY, panelWidth, panelHeight, indicatorScale);
+
+        // place pictures and names (hovered / tracked) on top
+        gps.drawIconPicturesAndLabels(batch, clockFont, mapCamera, panelX, panelY, panelWidth, panelHeight, mapHover, 1f, true);
         Gdx.gl.glViewport(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+
+        // how to use it, under the map
+        batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
+        batch.begin();
+        clockFont.draw(batch, "Click a place for a route  -  click it again to stop  -  V: back to you",
+            0, panelY - 10f, screenWidth, Align.center, false);
+        batch.end();
     }
 
     // Girl/boy indicator at the player's position, its pointy top turned the way they face
@@ -1598,6 +1663,11 @@ public class UntilClassGame extends ApplicationAdapter {
         mapRenderer.setView(minimapCamera);
         mapRenderer.render();
 
+        // GPS route on the minimap too (720 game units across 180 pixels)
+        float miniUnitsPerPixel = 720f * minimapCamera.zoom / width;
+        gps.drawRoute(shape, minimapCamera, miniUnitsPerPixel * 0.7f);
+        gps.drawIcons(shape, minimapCamera, miniUnitsPerPixel * 0.6f, null);
+
 
 
         if (debugMode) {
@@ -1608,6 +1678,7 @@ public class UntilClassGame extends ApplicationAdapter {
             shape.end();
         }
 
+        gps.drawIconPicturesAndLabels(batch, clockFont, minimapCamera, x, y, width, height, null, 0.55f, false);
         drawPlayerIndicator(minimapCamera, x, y, width, height, 1f);
 
 
@@ -1652,11 +1723,13 @@ public class UntilClassGame extends ApplicationAdapter {
         shopScreen.dispose();
         eKeyTex.dispose();
         staminaBar.dispose();
+        moneyIcon.dispose();
         splash.dispose();
         traffic.dispose();
         sound.dispose();
         cutscene.dispose();
         npcs.dispose();
+        gps.dispose();
         mapTalk.dispose();
         tutorial.dispose();
         girlIndicator.dispose();

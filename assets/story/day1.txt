@@ -47,6 +47,7 @@ prompt: Get to school before class starts.
 // "# dayN_map_<event>" plays the first time <event> happens that day. Events:
 //   start  = gameplay begins      sprint = first time running     store = first time at a store
 //   water  = first step in water  honk   = a car honks at you     hit    = a car hits you
+//   buy    = leaving a shop after buying something
 // Keep them short: 1 to 3 lines.
 // (The tutorial tips "WASD to move" etc. are in TutorialHints.java.)
 
@@ -73,7 +74,9 @@ Andrew: ...Ow. I'm fine. Let's just use the sidewalk.
 # day1_map_water
 Lily: My shoes are wet!
 
-// not built yet (needs buying):  after buying:  Lily: See? That wasn't so hard. / Andrew: Don't make this a habit.
+# day1_map_buy
+Lily: See? That wasn't so hard.
+Andrew: Don't make this a habit.
 
 # day1_school
 bg: school
