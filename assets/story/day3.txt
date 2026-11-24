@@ -1,0 +1,66 @@
+// DAY 3: FINDING ANOTHER WAY  (heavy rain + flood, spawn: Lola's house)
+
+# day3_morning
+bg: living_room
+Andrew: That's a lot of rain.
+Lily: Kuya... is it still raining?
+Andrew: More than yesterday.
+Radio: Heavy rain this morning. Avoid flooded roads and monitor official announcements.
+Lola: You two be careful. These streets flood fast.
+Andrew: We've never walked to school from here...
+Lily: Sightseeing!
+Andrew: In THIS weather?
+Mother: Check your Go-Bags. Don't assume everything is still there.
+Mother: And listen. Do not walk into floodwater. You can't tell how deep it is or what's underneath.
+Mother: If it gets dangerous, stop and find a safe place.
+Andrew: Yes, Mom.
+Lily: We'll be careful!
+Lola: Here. For the road. Don't spend it all on snacks, Lily.
+prompt: Use the map (M) to find a safe way to school.
+
+// ---- POP-UP LINES (see day1.txt for the events) ----
+
+# day3_map_start
+Lily: Which way is school?
+Andrew: ...Let me check the map.
+
+# day3_map_water
+Lily: Kuya, stop! Mom said not to go in!
+
+# day3_map_sprint
+Lily: Careful what you wish for, huh. I wanted to see new roads...
+Andrew: Now you're seeing ALL of them.
+
+// not built yet (need the flood zones in Tiled):
+//   near flood:   Lily: Kuya, look! The road is flooded! Can we just cross quickly? / Andrew: No. We don't know how deep it is. And that water is dirty.
+//   pedestrian:   Don't cross there. Take the higher road. It's longer, but it's dry.
+
+# day3_school
+bg: school
+Lily: We actually made it.
+Andrew: Not our usual route, but yeah.
+Lily: See? Sightseeing is fine sometimes.
+Andrew: ...
+-> day3_announcement
+
+# day3_school_late
+bg: school
+Andrew: We're late. But we're dry and we're safe.
+Lily: The long way really was long.
+Teacher: I heard the lower roads are flooded. I'm glad you took the safe way.
+-> day3_announcement
+
+# day3_announcement
+bg: school
+Teacher: Never walk or drive through floodwater. It can hide open drains, deep spots and debris.
+Andrew: Good thing we didn't cross.
+
+# day3_evening
+bg: living_room
+Mother: Lola's staying with us until the storm passes.
+Lola: Your mother insisted.
+Lily: Sleepover part two!
+Radio: Stronger winds are expected. Secure loose objects and stay alert for announcements.
+Mother: Stay away from trees, power lines, and anything that could fall.
+Lily: I hope tomorrow isn't worse.
+Andrew: We'll check the updates first.

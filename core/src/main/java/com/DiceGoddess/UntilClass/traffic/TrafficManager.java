@@ -32,7 +32,7 @@ public class TrafficManager {
     public static final String LAYER_NAME = "traffic";
 
     // ---- defaults for lanes without properties (raise/lower these to change how busy the roads are) ----
-    private static final float DEFAULT_SPEED = 140f;
+    private static final float DEFAULT_SPEED = 420f;   // Andrew walks 240, sprints 360
     private static final float DEFAULT_INTERVAL = 2.5f;
     private static final float UNITS_PER_VEHICLE = 450f;  // lanes without "max": one vehicle per this much lane (smaller = busier)
     private static final int MIN_VEHICLES = 3;             // ...but at least this many
@@ -46,6 +46,7 @@ public class TrafficManager {
 
     private final HashSet<Vehicle> touchingPlayer = new HashSet<>();
     private final HashSet<Vehicle> brakingForPlayer = new HashSet<>();
+    private Vehicle lastHit;
     private final Rectangle front = new Rectangle();
     private final Rectangle playerBox = new Rectangle();
 
@@ -122,13 +123,15 @@ public class TrafficManager {
         return total;
     }
 
-    // moves every vehicle; returns true when a vehicle should honk: on the frame it first has to
-    // brake because the player is in front of it, or first touches the player
-    public boolean update(float delta, Player player) {
+    // moves every vehicle. Returns HIT on the frame a vehicle first touches the player (not while the
+    // player is still blinking from the last hit), HONK on the frame a vehicle first has to brake
+    // because the player is in front of it, otherwise NONE. After a HIT, getLastHit() is the vehicle.
+    public TrafficEvent update(float delta, Player player) {
         playerBox.set(player.getHitbox().getX(player.getX()), player.getHitbox().getY(player.getY()),
             player.getHitbox().getWidth(), player.getHitbox().getHeight());
 
         boolean honk = false;
+        boolean hit = false;
         for (int i = 0; i < lanes.size(); i++) {
             TrafficLane lane = lanes.get(i);
             ArrayList<Vehicle> vehicles = vehiclesByLane.get(i);
@@ -160,8 +163,10 @@ public class TrafficManager {
                 }
 
                 if (CollisionSystem.overlaps(vehicle, player)) {
-                    if (touchingPlayer.add(vehicle)) {
-                        honk = true;
+                    // only counts when it starts touching, and not while the player is still blinking
+                    if (touchingPlayer.add(vehicle) && !player.isInvulnerable()) {
+                        hit = true;
+                        lastHit = vehicle;
                         Gdx.app.log("Traffic", "A vehicle hit the player");
                     }
                 } else {
@@ -175,7 +180,13 @@ public class TrafficManager {
                 spawnTimers.set(i, lane.getSpawnInterval());
             }
         }
-        return honk;
+        if (hit) return TrafficEvent.HIT;
+        return honk ? TrafficEvent.HONK : TrafficEvent.NONE;
+    }
+
+    // the vehicle from the last HIT
+    public Vehicle getLastHit() {
+        return lastHit;
     }
 
     // room at the start of the lane, and not too many vehicles

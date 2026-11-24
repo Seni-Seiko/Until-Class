@@ -37,6 +37,17 @@ public class ShopCatalog {
             item("First Aid", "Restores safety when used.", 60, "ui/item_firstaid.png")
         ));
 
+        // market vendors (NPCs on the Tiled "npcs" layer, shop_id property)
+        add(new Shop("market_1", "FRUIT STAND",
+            item("Water", "Restores stamina when used.", 15, "ui/item_water.png"),
+            item("Snack", "Stamina drains slower.", 12, "ui/item_snack.png")
+        ));
+
+        add(new Shop("market_veg_1", "VEGGIE STAND",
+            item("Water", "Restores stamina when used.", 15, "ui/item_water.png"),
+            item("Snack", "Stamina drains slower.", 12, "ui/item_snack.png")
+        ));
+
         add(new Shop("sari_6", "KANTO STORE",
             item("Raincoat", "Take less damage from the storm.", 40, "ui/item_raincoat.png"),
             item("Flashlight", "Lights up the dark.", 80, "ui/item_flashlight.png"),

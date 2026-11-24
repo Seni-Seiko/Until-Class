@@ -4,7 +4,8 @@ package com.DiceGoddess.UntilClass.audio;
 public enum SoundEffect {
     //            file                              volume  cooldown (seconds before it can play again)
     CAR_HORN(     "audio/sfx/car_horn1.mp3",        0.7f,   3f),
-    BUTTON_PRESS( "audio/sfx/button_press1.mp3",    0.8f,   0.05f);   // main menu buttons
+    BUTTON_PRESS( "audio/sfx/button_press1.mp3",    0.8f,   0.05f),   // main menu buttons
+    HIT_BY_CAR(   "audio/sfx/hit_by_car.wav",       0.9f,   1f);      // a vehicle hit the player
 
     private final String path;
     private final float volume;

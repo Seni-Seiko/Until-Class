@@ -24,10 +24,20 @@ import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
 import com.DiceGoddess.UntilClass.world.WaterZoneManager;
+import com.DiceGoddess.UntilClass.npc.NpcManager;
+import com.DiceGoddess.UntilClass.traffic.TrafficEvent;
 import com.DiceGoddess.UntilClass.traffic.TrafficManager;
+import com.DiceGoddess.UntilClass.traffic.Vehicle;
 import com.DiceGoddess.UntilClass.audio.LoopSound;
 import com.DiceGoddess.UntilClass.audio.SoundEffect;
 import com.DiceGoddess.UntilClass.audio.SoundManager;
+import com.DiceGoddess.UntilClass.story.CutsceneScreen;
+import com.DiceGoddess.UntilClass.story.MapTalk;
+import com.DiceGoddess.UntilClass.story.StoryLine;
+import com.DiceGoddess.UntilClass.story.StoryScript;
+import com.DiceGoddess.UntilClass.story.TutorialHints;
+import java.util.HashSet;
+import java.util.List;
 
 
 //yaaa
@@ -132,6 +142,11 @@ public class UntilClassGame extends ApplicationAdapter {
     private boolean paused = false;
     private Texture pauseSnapshot;  // picture of the game, shown behind the pause menu
     private BitmapFont clockFont;   // pixel font for the clock beside the minimap
+    private BitmapFont objectiveFont;  // fonts/objective.ttf, for "> Get to school..." under the stamina bar
+    // ---- objective text (change these to move/resize it) ----
+    private static final int OBJECTIVE_FONT_SIZE = 24;
+    private static final float OBJECTIVE_X = 24f;          // from the left edge of the screen
+    private static final float OBJECTIVE_FROM_TOP = 95f;   // from the top edge (stamina bar ends at about 60)
     private Texture girlIndicator, boyIndicator;  // map markers for the player (pointy end is the top)
     private ArrayList<MapInteraction> mapInteractions = new ArrayList<>(); // from the Tiled "interactions" layer
     private MapInteraction currentInteraction;  // the one the player is standing in, or null
@@ -143,6 +158,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private boolean playerInWater = false;
     private TrafficManager traffic;        // vehicles on the Tiled "traffic" lanes
     private SoundManager sound;            // all sound effects and loops
+    private NpcManager npcs;               // vendors etc. from the Tiled "npcs" layer
     private float scrollAmount = 0f;  // wheel movement since last frame, filled in by the input listener
     private float frameScroll = 0f;   // wheel movement for this frame (+ = scrolled down / toward you)
     private static final float MAP_SCROLL_ZOOM = 1.15f;  // how much one wheel notch zooms the full map
@@ -151,6 +167,39 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float MAP_INDICATOR_TILES = 3f;     // icon width in tiles (it shrinks with the map as you zoom out)
     private static final float MAP_INDICATOR_ZOOM = 1.8f;    // zooming IN past this: icon stops getting bigger
     private static final float MAP_INDICATOR_STOP_ZOOM = 4f; // zooming OUT past this: icon stops getting smaller (must be bigger than MAP_INDICATOR_ZOOM)
+
+    // ---- story: cutscenes from assets/story/dayN.txt ----
+    // A day goes: dayN_morning -> advisory -> go-bag -> dayN_leave -> walk to school
+    //             -> dayN_school (or dayN_school_late) -> dayN_evening -> next day.
+    // Any scene that is not written is skipped.
+    private enum StoryStep { MORNING, LEAVE, SCHOOL, EVENING }
+    private static final int DAY_START = 6 * 60;           // 6:00 AM
+    private static final int CLASS_START = 7 * 60 + 30;    // 7:30 AM: arriving after this is late
+    private static final int LAST_DAY = 9;                 // looks for dayN_morning up to this day
+    // where each day starts: Tiled point objects in the "objects" layer (index = day number)
+    private static final String[] DAY_SPAWNS = {
+        null, "player_spawn", "spawn_market", "spawn_lola", "player_spawn", "player_spawn"
+    };
+    private static final float GOAL_LEAVE_DISTANCE = 400f;  // "goal: home" counts once you walked this far away...
+    private static final float GOAL_REACH_DISTANCE = 150f;  // ...and came back this close
+    // screen shake when a vehicle hits the player
+    private static final float SHAKE_TIME = 0.35f;      // seconds
+    private static final float SHAKE_STRENGTH = 12f;    // how far the camera jumps, in game units
+    private float shakeTimer = 0f;
+
+    private StoryScript story;
+    private CutsceneScreen cutscene;
+    // pop-up lines during gameplay: scene "dayN_map_<event>" plays the first time <event> happens that day.
+    // Events: start, sprint, store, water, honk, hit
+    private MapTalk mapTalk;
+    private final HashSet<String> talkPlayed = new HashSet<>();
+    private TutorialHints tutorial;   // Day 1 only
+    private boolean inCutscene = false;
+    private StoryStep storyStep;
+    private String objective = "";       // from "prompt:", shown under the stamina bar
+    private String goalPlace, goalScene; // from "goal:" (only "home" for now)
+    private boolean goalArmed = false;
+    private float homeX, homeY;
 
     @Override
     public void create() {
@@ -165,6 +214,8 @@ public class UntilClassGame extends ApplicationAdapter {
         float spawnX = spawn.getProperties().get("x", Float.class) * 2f;
         float spawnY = spawn.getProperties().get("y", Float.class) * 2f;
         player = new Player(spawnX, spawnY, 240);
+        homeX = spawnX;
+        homeY = spawnY;
 
         RectangleMapObject schoolDestination = (RectangleMapObject) map.getLayers()
             .get("objects")
@@ -224,6 +275,9 @@ public class UntilClassGame extends ApplicationAdapter {
         addSolidTileLayer("fences");
 
         loadMapInteractions();
+        npcs = new NpcManager(map, 2f);                // people from the Tiled "npcs" layer
+        solids.addAll(npcs.getSolids());               // can't walk through them
+        mapInteractions.addAll(npcs.getInteractions()); // E next to a vendor opens their shop
         waterZones = new WaterZoneManager(map, 2f);   // the map is drawn at 2x scale
         splash = new SplashEffect();
         traffic = new TrafficManager(map, 2f);
@@ -264,7 +318,11 @@ public class UntilClassGame extends ApplicationAdapter {
             new TestInteractable(544f, 96f, dialogueManager, false)
         );
 
-        timeManager = new TimeManager(360, 450, timeMultiplier);
+        timeManager = new TimeManager(DAY_START, CLASS_START, timeMultiplier);
+        story = new StoryScript();
+        cutscene = new CutsceneScreen(story);
+        mapTalk = new MapTalk(cutscene);
+        tutorial = new TutorialHints();
 
         wall = new TestWall(
             300,
@@ -349,6 +407,12 @@ public class UntilClassGame extends ApplicationAdapter {
         p.magFilter = Texture.TextureFilter.Nearest;
         clockFont = gen.generateFont(p);
         gen.dispose();
+
+        // objective font: same white with a black outline, different typeface
+        FreeTypeFontGenerator objectiveGen = new FreeTypeFontGenerator(Gdx.files.internal("fonts/objective.ttf"));
+        p.size = OBJECTIVE_FONT_SIZE;
+        objectiveFont = objectiveGen.generateFont(p);
+        objectiveGen.dispose();
 
         // libGDX only reports the mouse wheel as an event, so remember it for this frame
         Gdx.input.setInputProcessor(new com.badlogic.gdx.InputAdapter() {
@@ -568,6 +632,7 @@ public class UntilClassGame extends ApplicationAdapter {
         if (goBagScreen != null) goBagScreen.resize(width, height);
         if (pauseMenu != null) pauseMenu.resize(width, height);
         if (shopScreen != null) shopScreen.resize(width, height);
+        if (cutscene != null) cutscene.resize(width, height);
     }
 
     @Override
@@ -586,15 +651,28 @@ public class UntilClassGame extends ApplicationAdapter {
             sound.requestLoop(LoopSound.MENU_MUSIC);   // music while on the title screen
             int choice = titleMenu.render(delta);
             if (choice != -1) sound.play(SoundEffect.BUTTON_PRESS);   // any main menu button chosen
-            if (choice == 0) {                       // NEW GAME: show the weather advisory
+            if (choice == 0) {                       // NEW GAME: Day 1 morning cutscene
                 onTitle = false;
-                onAdvisory = true;
-                advisoryScreen.setDay(day);
-                gameState.day = day;
                 gameState.isFemale = MathUtils.randomBoolean();  // pick the character once per new game
                 gameState.bag.clear();                          // start with an empty bag
+                startDay(1);
             }
             if (choice == 3) Gdx.app.exit();        // QUIT GAME
+            return;
+        }
+
+        // story cutscene (the clock is stopped while it plays)
+        if (inCutscene) {
+            if (!cutscene.render(delta)) return;
+            inCutscene = false;
+            if (cutscene.getPrompt() != null) objective = cutscene.getPrompt();
+            if (cutscene.getGoalPlace() != null) {
+                goalPlace = cutscene.getGoalPlace();
+                goalScene = cutscene.getGoalScene();
+                goalArmed = false;
+            }
+            if (cutscene.isDayOver()) nextDay();
+            else afterStory(storyStep);
             return;
         }
 
@@ -615,8 +693,9 @@ public class UntilClassGame extends ApplicationAdapter {
         // go-bag screen
         if (onGoBag) {
             int choice = goBagScreen.render(delta);
-            if (choice == 0) {                       // START DAY: the game starts
+            if (choice == 0) {                       // START DAY: leaving scene (if any), then the game starts
                 onGoBag = false;
+                playStory("day" + day + "_leave", StoryStep.LEAVE);
             }
             if (choice == 1) {                       // BACK to the advisory
                 onGoBag = false;
@@ -644,7 +723,10 @@ public class UntilClassGame extends ApplicationAdapter {
 
         schoolMarkerVisible = schoolMarkerBlinkTimer < 0.375f;
 
-        timeManager.update(delta);
+        // the clock stops while shopping or reading a dialogue
+        if (!shopScreen.isOpen() && !dialogueManager.isActive()) {
+            timeManager.update(delta);
+        }
 
 
 
@@ -783,7 +865,9 @@ public class UntilClassGame extends ApplicationAdapter {
             // water under the feet slows the player down
             player.setTerrainSpeedMultiplier(waterZones.speedMultiplierAt(player.getFeetBounds()));
             player.update(delta, wall, world.getBuildings(), solids);
+            if (player.isSprinting()) talkEvent("sprint");
             playerInWater = waterZones.isInWater(player.getFeetBounds());
+            if (playerInWater) talkEvent("water");
             if (playerInWater) {
                 sound.requestLoop(LoopSound.WATER);   // splash, once per step into the water
                 // after the splash has finished: steps in water, while walking
@@ -792,12 +876,19 @@ public class UntilClassGame extends ApplicationAdapter {
                 }
             }
 
-            if (traffic.update(delta, player)) {
-                sound.play(SoundEffect.CAR_HORN);     // a car had to brake for the player, or bumped them
-                // TODO: push back + risk log, once the risk log exists
+            TrafficEvent trafficEvent = traffic.update(delta, player);
+            if (trafficEvent == TrafficEvent.HONK) {
+                sound.play(SoundEffect.CAR_HORN);     // a car had to brake for the player (a warning)
+                talkEvent("honk");
+            } else if (trafficEvent == TrafficEvent.HIT) {
+                hitByVehicle(traffic.getLastHit());
+                talkEvent("hit");
             }
 
             currentInteraction = findCurrentInteraction();
+            if (currentInteraction != null && currentInteraction.type.equalsIgnoreCase("shop")) {
+                talkEvent("store");
+            }
             if (currentInteraction != null) {
                 // standing in a map interaction: E uses it (and not the old test interactables)
                 if (Gdx.input.isKeyJustPressed(Input.Keys.E)) {
@@ -809,6 +900,7 @@ public class UntilClassGame extends ApplicationAdapter {
             tileTriggerManager.update(player);
 
             checkSchoolArrival();
+            checkGoal();
         }
 
 
@@ -822,6 +914,14 @@ public class UntilClassGame extends ApplicationAdapter {
             player.getY(),
             0
         );
+
+        // screen shake: the camera jumps around a little, less and less until it stops
+        if (shakeTimer > 0f) {
+            shakeTimer -= delta;
+            float strength = SHAKE_STRENGTH * Math.max(0f, shakeTimer / SHAKE_TIME);
+            camera.position.x += MathUtils.random(-strength, strength);
+            camera.position.y += MathUtils.random(-strength, strength);
+        }
 
         camera.update();
 
@@ -887,6 +987,7 @@ public class UntilClassGame extends ApplicationAdapter {
         if (Gdx.input.isKeyPressed(com.badlogic.gdx.Input.Keys.W)) dy += 1;
         if (Gdx.input.isKeyPressed(com.badlogic.gdx.Input.Keys.S)) dy -= 1;
         if (shopWasOpen) { dx = 0; dy = 0; }  // WASD moves the shop cursor, not the player
+        if (player.isStunned()) { dx = 0; dy = 0; }  // knocked down: no walking animation
 
         boolean moving = (dx != 0 || dy != 0);
         if (moving) {
@@ -910,11 +1011,18 @@ public class UntilClassGame extends ApplicationAdapter {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         traffic.draw(batch);
-        batch.draw(frame, player.getX() - 16 + (flip ? 64 : 0), player.getY() - 16, flip ? -64 : 64, 64);
+        npcs.update(player.getCoreX(), player.getCoreY());
+        npcs.drawBehind(batch, player.getY());
+        // blinks after a hit: hidden every other 0.1 seconds
+        boolean blinkHidden = player.isInvulnerable() && (int) (player.getSafeTimer() * 10f) % 2 == 1;
+        if (!blinkHidden) {
+            batch.draw(frame, player.getX() - 16 + (flip ? 64 : 0), player.getY() - 16, flip ? -64 : 64, 64);
+        }
         if (playerInWater) {
             splash.update(delta);
             splash.draw(batch, player.getCoreX(), player.getFeetBounds().y);
         }
+        npcs.drawInFront(batch, player.getY());
         batch.end();
 
         // roofs etc. (layers with drawAbove = true) go over the player
@@ -985,6 +1093,7 @@ public class UntilClassGame extends ApplicationAdapter {
         }
         if (!showFullMap) {
             drawClock();
+            drawObjective();
         }
         drawInteractionPrompt();
         drawDialogueOverlay();
@@ -995,10 +1104,18 @@ public class UntilClassGame extends ApplicationAdapter {
 
         staminaBar.draw(batch, shape, player);
 
+        // tutorial hint and pop-up lines (they keep running while you walk; hidden behind the map/shop)
+        mapTalk.update(delta);
+        tutorial.update(delta, player, showFullMap, shopScreen.isOpen());
+        if (!showFullMap && !shopScreen.isOpen()) {
+            float sw = Gdx.graphics.getWidth(), sh = Gdx.graphics.getHeight();
+            tutorial.draw(batch, shape, objectiveFont, sw, sh);
+            mapTalk.draw(batch, objectiveFont, sw, sh);
+        }
+
         if (showFullMap) {
             drawFullMap();
         }
-        drawArrivalOverlay();
         shopScreen.draw();
 
         // Escape opens the pause menu (checked last, so the whole frame is already drawn)
@@ -1060,15 +1177,152 @@ public class UntilClassGame extends ApplicationAdapter {
 
         if (schoolArrivalArea.contains(player.getCoreX(), player.getCoreY())) {
             arrivalTriggered = true;
-
-            if (timeManager.getCurrentTime() > timeManager.getDeadline()) {
-                arrivalMessage = "You arrived late!";
-            } else {
-                arrivalMessage = "You arrived on time!";
-            }
-
+            boolean late = timeManager.isLate();
+            arrivalMessage = late ? "You arrived late!" : "You arrived on time!";
             System.out.println(arrivalMessage);
+
+            // the late version of the school scene if it is written, otherwise the normal one
+            String lateScene = "day" + day + "_school_late";
+            playStory(late && cutscene.has(lateScene) ? lateScene : "day" + day + "_school", StoryStep.SCHOOL);
         }
+    }
+
+    // a vehicle hit the player: sound, shake, and the player is pushed out sideways from the road
+    private void hitByVehicle(Vehicle vehicle) {
+        sound.play(SoundEffect.HIT_BY_CAR);
+        shakeTimer = SHAKE_TIME;
+
+        // push across the road (away from the vehicle's middle), so he lands off its path
+        float awayX = player.getCoreX() - vehicle.getCenterX();
+        float awayY = player.getCoreY() - vehicle.getCenterY();
+        if (vehicle.isHorizontal()) {
+            player.takeHit(0f, awayY >= 0f ? 1f : -1f);
+        } else {
+            player.takeHit(awayX >= 0f ? 1f : -1f, 0f);
+        }
+        // TODO (step 3/4): Hurt status + risk log "Hit by a car"
+    }
+
+    // "goal: home -> scene": walk away from home, then come back to play the scene
+    private void checkGoal() {
+        if (!"home".equals(goalPlace)) return;
+        float distance = com.badlogic.gdx.math.Vector2.dst(player.getX(), player.getY(), homeX, homeY);
+        if (distance > GOAL_LEAVE_DISTANCE) goalArmed = true;
+        if (goalArmed && distance < GOAL_REACH_DISTANCE) {
+            String scene = goalScene;
+            goalPlace = null;
+            arrivalTriggered = true;   // stop walking, same as arriving at school
+            playStory(scene, StoryStep.SCHOOL);
+        }
+    }
+
+    // ---- story flow ----
+
+    // start of a day: everything back to the morning, then the morning cutscene
+    private void startDay(int newDay) {
+        day = newDay;
+        gameState.day = newDay;
+
+        float[] spawn = spawnFor(newDay);
+        player.resetForNewDay(spawn[0], spawn[1]);
+        int dayOffset = (newDay - 1) * 1440;   // TimeManager counts minutes from Day 1
+        timeManager = new TimeManager(dayOffset + DAY_START, dayOffset + CLASS_START, timeMultiplier);
+        lastLoggedMinute = -1;
+
+        arrivalTriggered = false;
+        showFullMap = false;
+        objective = "";
+        talkPlayed.clear();
+        goalPlace = null;
+        goalScene = null;
+        goalArmed = false;
+        advisoryScreen.setDay(newDay);
+
+        playStory("day" + newDay + "_morning", StoryStep.MORNING);
+    }
+
+    private float[] spawnFor(int forDay) {
+        String name = forDay < DAY_SPAWNS.length ? DAY_SPAWNS[forDay] : "player_spawn";
+        // compare names without spaces at the ends ("spawn_market " in Tiled still counts)
+        MapObject point = null;
+        for (MapObject obj : map.getLayers().get("objects").getObjects()) {
+            if (obj.getName() != null && obj.getName().trim().equals(name)) {
+                point = obj;
+                break;
+            }
+        }
+        if (point == null) {
+            Gdx.app.error("Story", "no spawn point '" + name + "' in the objects layer, starting at home");
+            return new float[]{homeX, homeY};
+        }
+        return new float[]{
+            point.getProperties().get("x", Float.class) * 2f,
+            point.getProperties().get("y", Float.class) * 2f
+        };
+    }
+
+    // plays a scene; if it is not written, goes straight to what comes after it
+    private void playStory(String scene, StoryStep step) {
+        storyStep = step;
+        mapTalk.clear();     // a cutscene starts: no pop-up lines or tips over it
+        tutorial.stop();
+        if (cutscene.has(scene)) {
+            cutscene.play(scene);
+            inCutscene = true;
+        } else {
+            afterStory(step);
+        }
+    }
+
+    // what happens after each part of the day
+    private void afterStory(StoryStep step) {
+        switch (step) {
+            case MORNING:
+                onAdvisory = true;                                    // advisory, then go-bag
+                break;
+            case LEAVE:                                               // play!
+                talkEvent("start");
+                if (day == 1) tutorial.start(player);
+                break;
+            case SCHOOL:
+                playStory("day" + day + "_evening", StoryStep.EVENING);
+                break;
+            case EVENING:
+                nextDay();
+                break;
+        }
+    }
+
+    // the next day that has a morning scene (so a day can be skipped by removing its file)
+    private void nextDay() {
+        for (int d = day + 1; d <= LAST_DAY; d++) {
+            if (cutscene.has("day" + d + "_morning")) {
+                startDay(d);
+                return;
+            }
+        }
+        // no more days: the end, back to the title
+        day = 1;
+        onTitle = true;
+    }
+
+    // something happened during gameplay: play "dayN_map_<event>" if it is written, once per day
+    private void talkEvent(String event) {
+        String scene = "day" + day + "_map_" + event;
+        if (!talkPlayed.add(scene)) return;   // already played today
+        List<StoryLine> lines = story.get(scene);
+        if (lines != null) mapTalk.play(lines);
+    }
+
+    // the current objective, under the stamina bar
+    private void drawObjective() {
+        if (objective.isEmpty()) return;
+        float screenWidth = Gdx.graphics.getWidth();
+        float screenHeight = Gdx.graphics.getHeight();
+        batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
+        batch.begin();
+        objectiveFont.draw(batch, "> " + objective, OBJECTIVE_X, screenHeight - OBJECTIVE_FROM_TOP);
+        batch.end();
     }
 
 
@@ -1375,44 +1629,6 @@ public class UntilClassGame extends ApplicationAdapter {
         Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
-    private void drawArrivalOverlay() {
-        if (!arrivalTriggered) {
-            return;
-        }
-
-        float screenWidth = Gdx.graphics.getWidth();
-        float screenHeight = Gdx.graphics.getHeight();
-
-        shape.setProjectionMatrix(
-            new com.badlogic.gdx.math.Matrix4().setToOrtho2D(
-                0, 0, screenWidth, screenHeight
-            )
-        );
-
-        shape.begin(ShapeRenderer.ShapeType.Filled);
-        shape.setColor(0f, 0f, 0f, 0.8f);
-        shape.rect(
-            screenWidth * 0.2f,
-            screenHeight * 0.4f,
-            screenWidth * 0.6f,
-            screenHeight * 0.2f
-        );
-        shape.end();
-
-        batch.getProjectionMatrix().setToOrtho2D(
-            0, 0, screenWidth, screenHeight
-        );
-
-        batch.begin();
-        debugFont.draw(
-            batch,
-            arrivalMessage,
-            screenWidth / 2f - 90f,
-            screenHeight / 2f + 5f
-        );
-        batch.end();
-    }
-
     @Override
     public void dispose() {
 
@@ -1432,12 +1648,17 @@ public class UntilClassGame extends ApplicationAdapter {
         goBagScreen.dispose();
         pauseMenu.dispose();
         clockFont.dispose();
+        objectiveFont.dispose();
         shopScreen.dispose();
         eKeyTex.dispose();
         staminaBar.dispose();
         splash.dispose();
         traffic.dispose();
         sound.dispose();
+        cutscene.dispose();
+        npcs.dispose();
+        mapTalk.dispose();
+        tutorial.dispose();
         girlIndicator.dispose();
         boyIndicator.dispose();
         if (pauseSnapshot != null) pauseSnapshot.dispose();

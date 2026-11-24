@@ -45,6 +45,17 @@ public class Player implements Collidable {
     private static final float FEET_OFFSET_Y = -16f;
     private final Rectangle feetBounds = new Rectangle();
 
+    // ---- getting hit by a vehicle (change these to tune it) ----
+    private static final float HIT_STAMINA_LOSS = 30f;  // stamina lost per hit
+    private static final float STUN_TIME = 1f;          // seconds Andrew can't move after a hit
+    private static final float SAFE_TIME = 2f;          // seconds after a hit when another hit doesn't count (he blinks)
+    private static final float KNOCK_SPEED = 600f;      // how hard he is pushed away (slows down to 0)
+    private static final float KNOCK_TIME = 0.3f;       // how long the push lasts
+    private float stunTimer = 0f;
+    private float safeTimer = 0f;
+    private float knockTimer = 0f;
+    private float knockDirX = 0f, knockDirY = 0f;
+
     public float getCoreX() {
         return getX() + 16f;
     }
@@ -61,8 +72,82 @@ public class Player implements Collidable {
         hitbox = new Hitbox(6, 6, 20, 20);
     }
 
+    // start of a new day: stand at the spawn point, rested
+    public void resetForNewDay(float x, float y) {
+        this.x = x;
+        this.y = y;
+        stamina = maxStamina;
+        exhaustionLocked = false;
+        exhaustionTimer = 0f;
+        regenDelayTimer = 0f;
+        wasSprinting = false;
+        moving = false;
+        terrainSpeedMultiplier = 1f;
+        stunTimer = 0f;
+        safeTimer = 0f;
+        knockTimer = 0f;
+    }
+
+    // hit by a vehicle: pushed in the direction (dirX, dirY), stunned, loses stamina, then blinks for a bit
+    public void takeHit(float dirX, float dirY) {
+        float length = (float) Math.sqrt(dirX * dirX + dirY * dirY);
+        if (length == 0f) {
+            dirY = -1f;   // no direction: push down
+            length = 1f;
+        }
+        knockDirX = dirX / length;
+        knockDirY = dirY / length;
+        knockTimer = KNOCK_TIME;
+        stunTimer = STUN_TIME;
+        safeTimer = SAFE_TIME;
+        stamina = Math.max(0f, stamina - HIT_STAMINA_LOSS);
+        wasSprinting = false;
+    }
+
+    // running with SHIFT right now
+    public boolean isSprinting() {
+        return wasSprinting;
+    }
+
+    public boolean isStunned() {
+        return stunTimer > 0f;
+    }
+
+    // true while blinking after a hit (another hit doesn't count)
+    public boolean isInvulnerable() {
+        return safeTimer > 0f;
+    }
+
+    // for blinking: how much safe time is left
+    public float getSafeTimer() {
+        return safeTimer;
+    }
+
+    // stunned: no walking, just the push (it still stops at walls)
+    private void updateStunned(float delta, TestWall wall, ArrayList<Building> buildings, ArrayList<TestWall> solids) {
+        stunTimer -= delta;
+        moving = false;
+        if (knockTimer <= 0f) return;
+
+        float speedNow = KNOCK_SPEED * (knockTimer / KNOCK_TIME);   // slows down to 0
+        knockTimer -= delta;
+        float stepX = knockDirX * speedNow * delta;
+        float stepY = knockDirY * speedNow * delta;
+
+        x += stepX;
+        if (isColliding(wall, buildings, solids)) x -= stepX;
+        y += stepY;
+        if (isColliding(wall, buildings, solids)) y -= stepY;
+    }
+
 
     public void update(float delta, TestWall wall, ArrayList<Building> buildings, ArrayList<TestWall> solids) {
+        if (safeTimer > 0f) safeTimer -= delta;
+        if (stunTimer > 0f) {
+            updateStunned(delta, wall, buildings, solids);
+            return;
+        }
+
         float moveX = 0;
         float moveY = 0;
 

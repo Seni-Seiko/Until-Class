@@ -11,7 +11,7 @@ import com.badlogic.gdx.math.Vector2;
 public class Vehicle implements Collidable {
 
     private static final float MAP_SCALE = 2f;       // pictures are drawn at the map's 2x scale
-    private static final float LOOK_AHEAD = 40f;     // how far ahead it checks for the player (game units)
+    private static final float LOOK_AHEAD = 100f;    // how far ahead it checks for the player and brakes (game units)
 
     private final VehicleType type;
     private final String color;
@@ -50,7 +50,7 @@ public class Vehicle implements Collidable {
     public boolean update(float delta, boolean blockedAhead) {
         stopped = blockedAhead;
         if (!stopped) {
-            distance += lane.getSpeed() * delta;
+            distance += lane.getSpeed() * type.getSpeedScale() * delta;
         }
         direction = lane.pointAt(distance, center);
         return distance < lane.getLength();
@@ -89,6 +89,19 @@ public class Vehicle implements Collidable {
 
     public boolean isStopped() {
         return stopped;
+    }
+
+    // driving left/right (true) or up/down (false)
+    public boolean isHorizontal() {
+        return direction.isHorizontal();
+    }
+
+    public float getCenterX() {
+        return center.x;
+    }
+
+    public float getCenterY() {
+        return center.y;
     }
 
     // bottom-left corner (the lane runs through the middle of the vehicle)
