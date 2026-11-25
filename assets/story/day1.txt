@@ -56,9 +56,11 @@ Andrew: Okay. Bye, Mom!
 //   start  = gameplay begins      sprint = first time running     store = first time at a store
 //   snack  = Day 1 tutorial: at the jeepney stop, Lily asks for a snack (replaces "store" on Day 1)
 //   clock  = Day 1 tutorial: the clock starts running after the tips
+//   nofare = Day 1 tutorial: at the jeepney stop without enough money for the fare (walk instead)
 //   water  = first step in water  honk   = a car honks at you     hit    = a car hits you
 //   buy    = leaving a shop after buying something
 //   slip   = slipped on a wet road (rainy days)   flood = walked into floodwater   blocked = near a fallen branch
+//   branch = touched the fallen branch and its wire (Hurt)
 //   umbrella = carrying only an umbrella on a windy day (it flips)
 //   jeepney = just got off a jeepney
 // Keep them short: 1 to 3 lines.
@@ -79,6 +81,11 @@ Andrew: ...Fine. Just one.
 Lily: Kuya! Look at the time!
 Andrew: We spent too long. We'll be late if we walk.
 Andrew: Let's take the jeepney. It costs money, but it's faster.
+
+# day1_map_nofare
+Andrew: ...Wait. We don't have enough money left for the fare.
+Lily: Oops. Maybe I shouldn't have bought so many snacks...
+Andrew: We'll have to walk. Come on, let's hurry!
 
 # day1_map_sprint
 Lily: Hey! Slow down! Stop running like you're being chased!

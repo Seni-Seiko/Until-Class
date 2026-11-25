@@ -24,7 +24,7 @@ public class TutorialHints {
         SPRINT("Hold", "ui/key_shift.png", 32f, "to run (uses stamina)"),
         MAP("Press", "ui/key_m.png", 32f, "to open the map"),
         SHOP("Press", "ui/key_e.png", 32f, "at the store to buy a snack"),
-        USE("", null, 32f, "Pick it with [1]-[4] or the mouse wheel, press [F] to use it");   // [x] = key picture (KeyText)
+        USE("", null, 32f, "Pick it with [1]-[4] or [WHEEL], press [F] to use it");   // [x] = key picture (KeyText)
 
         final String before, key, after;
         final float keyHeight;
@@ -42,7 +42,7 @@ public class TutorialHints {
     private static final float SPRINT_TIME = 0.8f;    // sprint this long to finish the SHIFT tip
     private static final float GAP = 0.8f;            // pause before the next tip shows
     private static final float GIVE_UP = 30f;         // a tip goes away after this many seconds anyway
-    private static final float BOX_Y = 270f;          // from the bottom of the screen (above the pop-up lines)
+    private static final float BOX_Y = 150f;          // from the bottom of the screen (above the pop-up lines and inventory)
     private static final float SPACE = 10f;           // between words and the key picture
     private static final float IN_TEXT_KEY_H = 30f;   // keys written inside the words ("[F]")
     // animation (there is no box, so it moves to catch the eye)

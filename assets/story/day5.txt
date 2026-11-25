@@ -41,6 +41,10 @@ Andrew: Stay away from it.
 Lily: Kuya, I don't think we should keep going!
 Andrew: You're right. We're going home.
 
+# day5_map_branch
+Lily: Kuya! The wire!
+Andrew: I'm okay... Let's get away from here.
+
 
 # day5_school
 bg: school

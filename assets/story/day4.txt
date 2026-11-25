@@ -28,6 +28,10 @@ Lily: Our road's blocked!
 Lily: Can we move the branch?
 Andrew: No. Look at that wire.
 Lily: ...Lola was right.
+
+# day4_map_branch
+Lily: KUYA! Don't touch it, there's a wire!
+Andrew: Ow... That stung. I should've stayed back.
 Andrew: Another route, then.
 
 # day4_map_slip

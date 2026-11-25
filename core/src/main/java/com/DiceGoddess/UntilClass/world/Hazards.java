@@ -277,6 +277,20 @@ public class Hazards {
         }
     }
 
+    // the closest point of today's fallen branch to the box (the player's body), if within margin of it (else null).
+    // The game hurts the player there (the branch has a wire on it).
+    public Vector2 branchTouching(Rectangle box, float margin) {
+        for (Blocker b : todayBlockers) {
+            Rectangle a = b.area;
+            if (a.x < box.x + box.width + margin && a.x + a.width > box.x - margin
+                && a.y < box.y + box.height + margin && a.y + a.height > box.y - margin) {
+                float cx = box.x + box.width / 2f, cy = box.y + box.height / 2f;
+                return new Vector2(Math.max(a.x, Math.min(cx, a.x + a.width)), Math.max(a.y, Math.min(cy, a.y + a.height)));
+            }
+        }
+        return null;
+    }
+
     // today's blockers as walls (for the player's collision)
     public List<TestWall> getTodayWalls() {
         return todayWalls;

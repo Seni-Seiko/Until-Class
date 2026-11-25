@@ -17,7 +17,7 @@ import java.util.Map;
 // Text with keyboard keys in it: write the key in square brackets, e.g. "Press [F] to use it",
 // "[SPACE] / [ENTER] / [CLICK] to continue", "Pick it with [1]-[4]".
 //   - a key with its own picture uses it: ui/key_<name>.png (key_e, key_m, key_v, key_shift...),
-//     and [CLICK] uses ui/mouse_left_click.png
+//     [CLICK] uses ui/mouse_left_click.png and [WHEEL] uses ui/mouse_wheel.png
 //   - any other key is drawn as a cream keycap with its name on it (so [F], [1], [ESC] work without art;
 //     add ui/key_f.png etc. later and it is used instead)
 public final class KeyText {
@@ -142,7 +142,9 @@ public final class KeyText {
     // the key's own picture, or null
     private static Texture picture(String key) {
         if (!pictures.containsKey(key)) {
-            String path = key.equals("CLICK") ? "ui/mouse_left_click.png" : "ui/key_" + key.toLowerCase() + ".png";
+            String path = key.equals("CLICK") ? "ui/mouse_left_click.png"
+                : key.equals("WHEEL") ? "ui/mouse_wheel.png"
+                : "ui/key_" + key.toLowerCase() + ".png";
             Texture t = null;
             if (Gdx.files.internal(path).exists()) {
                 t = new Texture(path);

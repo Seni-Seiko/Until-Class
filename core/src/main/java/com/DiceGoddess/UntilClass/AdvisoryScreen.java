@@ -1,5 +1,7 @@
 package com.DiceGoddess.UntilClass;
 
+import com.DiceGoddess.UntilClass.audio.SoundEffect;
+import com.DiceGoddess.UntilClass.audio.SoundManager;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
@@ -79,6 +81,9 @@ public class AdvisoryScreen {
     private Texture bg, panel, card, warningTex, rainTex, rainFarTex;
     private Texture tvTex;                  // ui/dayN_advisory.png for the current day (null if none)
     private TextureRegion[] tvFrames;
+    private Texture hazardTvTex;            // ui/dayN_hazards.png, shown after the advisory (null if none)
+    private TextureRegion[] hazardTvFrames;
+    private boolean onHazardPage = false;
     private Texture[] weatherTex = new Texture[4];       // index 1..3
     private TextureRegion[][] weatherFrames = new TextureRegion[4][];
     private TextureRegion[] warningFrames;
@@ -169,17 +174,32 @@ public class AdvisoryScreen {
         String path = "ui/day" + newDay + "_advisory.png";
         if (Gdx.files.internal(path).exists()) {
             tvTex = loadTexture(path);
-            int frameW = tvTex.getWidth() / TV_FRAMES;
-            tvFrames = new TextureRegion[TV_FRAMES];
-            for (int i = 0; i < TV_FRAMES; i++) {
-                tvFrames[i] = new TextureRegion(tvTex, i * frameW, 0, frameW, tvTex.getHeight());
-            }
+            tvFrames = splitTv(tvTex);
+        }
+        // second page: today's hazards (ui/dayN_hazards.png, same 3-frame TV layout), if there is a picture
+        if (hazardTvTex != null) hazardTvTex.dispose();
+        hazardTvTex = null;
+        hazardTvFrames = null;
+        String hazardPath = "ui/day" + newDay + "_hazards.png";
+        if (Gdx.files.internal(hazardPath).exists()) {
+            hazardTvTex = loadTexture(hazardPath);
+            hazardTvFrames = splitTv(hazardTvTex);
         }
     }
 
-    // call when the screen comes up: starts the animation from the first frame
+    private TextureRegion[] splitTv(Texture t) {
+        int frameW = t.getWidth() / TV_FRAMES;
+        TextureRegion[] frames = new TextureRegion[TV_FRAMES];
+        for (int i = 0; i < TV_FRAMES; i++) {
+            frames[i] = new TextureRegion(t, i * frameW, 0, frameW, t.getHeight());
+        }
+        return frames;
+    }
+
+    // call when the screen comes up: starts from the advisory page and its first frame
     public void open() {
         stateTime = 0f;
+        onHazardPage = false;
     }
 
     public void resize(int width, int height) {
@@ -210,13 +230,21 @@ public class AdvisoryScreen {
         // a click anywhere goes on (after a short moment, so the click that ended the cutscene doesn't count)
         boolean next = stateTime > INPUT_DELAY && (Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)
             || Gdx.input.isKeyJustPressed(Input.Keys.SPACE) || Gdx.input.isKeyJustPressed(Input.Keys.ENTER));
+        if (next && !onHazardPage && hazardTvFrames != null) {
+            // advisory -> today's hazards page (then the next click goes on to the go-bag)
+            onHazardPage = true;
+            stateTime = 0f;
+            next = false;
+            SoundManager.playUi(SoundEffect.BUTTON_PRESS);
+        }
+        TextureRegion[] pageFrames = onHazardPage ? hazardTvFrames : tvFrames;
 
         ScreenUtils.clear(0f, 0f, 0f, 1f);
         viewport.apply();
         batch.setProjectionMatrix(camera.combined);
         shape.setProjectionMatrix(camera.combined);
 
-        if (tvFrames == null) {
+        if (pageFrames == null) {
             // old panel only: rainy background picture with a dark see-through layer over it
             batch.begin();
             batch.draw(bg, 0, 0, SCREEN_W, SCREEN_H);
@@ -231,9 +259,9 @@ public class AdvisoryScreen {
 
         batch.begin();
 
-        if (tvFrames != null) {
-            // ui/dayN_advisory.png on plain black: the TV picture, its frames played one after another
-            TextureRegion frame = tvFrames[(int) (stateTime / TV_FRAME_TIME) % tvFrames.length];
+        if (pageFrames != null) {
+            // ui/dayN_advisory.png (or dayN_hazards.png) on plain black: the TV picture, its frames one after another
+            TextureRegion frame = pageFrames[(int) (stateTime / TV_FRAME_TIME) % pageFrames.length];
             batch.draw(frame, 0, 0, SCREEN_W, SCREEN_H);
         } else {
             // no picture for this day yet: the old panel
@@ -367,6 +395,7 @@ public class AdvisoryScreen {
         for (int d = 1; d <= 3; d++) weatherTex[d].dispose();
         for (Texture t : hazardTex) t.dispose();
         if (tvTex != null) tvTex.dispose();
+        if (hazardTvTex != null) hazardTvTex.dispose();
         bigFont.dispose();
         headerFont.dispose();
         font.dispose();

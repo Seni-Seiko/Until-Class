@@ -31,30 +31,34 @@ public class GoBagScreen {
     private static final float DIM_ALPHA = 0.3f;     // packed items in the grid are see-through
     private static final float ARROW_SCALE = 3f;
 
-    private static final float TITLE_Y = 615f;
+    // ui/gobag_shop_panel.png fills the screen (1280x720): the title, the EQUIPMENT page (left, with the boy and
+    // the "EQUIPPED" line) and the ITEMS page (right) are in the picture. Everything below sits on those pages.
 
-    // left side
-    private static final float PORTRAIT_X = 110f, PORTRAIT_TOP_Y = 570f, PORTRAIT_SCALE = 3f;
-    private static final float BACKPACK_X = 290f, BACKPACK_Y = 410f, BACKPACK_SCALE = 4f;
-    private static final float COUNTER_X = 440f, COUNTER_Y = 490f;
-    private static final float BAG_X = 110f, BAG_Y = 290f;           // bottom-left of the first bag slot
+    // left page: the 4 bag slots under "EQUIPPED", the 2/4 counter under them
+    private static final float LEFT_PAGE_MID_X = 398f;
+    private static final float BAG_X = 252f, BAG_Y = 186f;           // bottom-left of the first bag slot
+    private static final float COUNTER_Y = 152f;                     // top of the counter text
 
-    // right side
+    // right page: item grid under "ITEMS", the item info under it, START DAY / BACK at the bottom
     private static final int GRID_COLS = 4;
-    private static final float GRID_X = 680f, GRID_TOP_Y = 570f;     // top-left of the grid
-    private static final float GRID_GAP = 24f;
-    private static final float INFO_X = 680f, INFO_TOP_Y = 360f, INFO_W = 500f;
+    private static final float GRID_X = 732f, GRID_TOP_Y = 522f;     // top-left of the grid
+    private static final float GRID_GAP = 16f;
+    private static final float INFO_X = 700f, INFO_TOP_Y = 330f, INFO_W = 388f;
+    private static final Color PAGE_TEXT = Color.valueOf("3D2A5A");  // dark purple, like the page headers
 
     // both grid slots and bag slots
-    private static final float SLOT_SCALE = 2f;
+    private static final float SLOT_SCALE = 1f;      // the slot pictures (bottom_inventory_...) are 64x64
     private static final float SLOT_GAP = 12f;
-    private static final float ICON_SCALE = 2f;
+    private static final float ICON_SCALE = 1.4f;    // icons fit a 32x32 box at this scale (about 45 px)
 
-    // bottom menu
-    private static final float MENU_X = 150f;
-    private static final float MENU_TOP_Y = 230f;
-    private static final float MENU_SPACING = 58f;
-    private static final float MESSAGE_X = 420f, MESSAGE_Y = 172f;
+    // the START DAY button (ui/button_start_day.png, 416x96) at the bottom of the ITEMS page;
+    // it gets darker while the mouse is on it
+    private static final float START_X = 759f, START_Y = 138f, START_W = 250f, START_H = 58f;
+    private static final float BUTTON_DARK = 0.7f;                   // how dark a pointed-at button gets (1 = not at all)
+    // EXIT: a red X in the upper right of the book (same place as the shop's); it goes back, like Esc
+    private static final float EXIT_X = 1098f, EXIT_Y = 611f, EXIT_SIZE = 36f;
+    private static final Color EXIT_FILL = Color.valueOf("C9483C"), EXIT_EDGE = Color.valueOf("2B2420");
+    private static final float MESSAGE_Y = 698f;                     // "Pack your School ID!" above the panel
 
     private static final float RAIN_SCALE = 4f;
     private static final float RAIN_SPEED_DOWN = 600f, RAIN_SPEED_LEFT = 120f;
@@ -66,6 +70,9 @@ public class GoBagScreen {
 
     private static final int FONT_SIZE = 36;
     private static final int SMALL_FONT_SIZE = 24;   // big enough that W does not look like U
+    private static final int NAME_FONT_SIZE = 32;    // PixelOperator-Bold, item names
+    private static final int DESC_FONT_SIZE = 24;    // PixelOperator, item descriptions
+    private static final int TIP_FONT_SIZE = 24;     // 210 Hayanbunpil (objective.ttf), the Day 1 tip under the book
     // --------------------------------------------------
 
     private GameState gameState;
@@ -73,13 +80,16 @@ public class GoBagScreen {
     private FitViewport viewport;
     private SpriteBatch batch;
     private ShapeRenderer shape;
-    private Texture bg, panel, arrow, slot, slotSelected, backpack, portraitFemale, portraitMale;
+    private Texture bg, panel, arrow, slot, slotSelected, startButton;
     private Texture rainTex, rainFarTex;
     private Texture[] icons = new Texture[ITEMS.length];  // same order as ITEMS
     private BitmapFont font, smallFont;
+    private BitmapFont nameFont, descFont;   // Pixel Operator (no outline), for the item info
+    private BitmapFont tipFont;              // 210 Hayanbunpil, for the Day 1 tip
     private float stateTime = 0f;
 
-    private String[] menuItems = {"START DAY", "BACK"};
+    // one button: START DAY (a picture). Esc still goes BACK.
+    private String[] menuItems = {"START DAY"};
     private boolean onMenu = false;   // false = cursor is on the item grid, true = on the bottom menu
     private int cursor = 0;           // which grid item the keyboard is on (0 to 7)
     private int selected = 0;         // which menu word is selected
@@ -101,13 +111,11 @@ public class GoBagScreen {
         shape = new ShapeRenderer();
 
         bg = loadTexture("ui/title_bg.png");
-        panel = loadTexture("ui/gobag_panel.png");
+        panel = loadTexture("ui/gobag_shop_panel.png");
         arrow = loadTexture("ui/arrow.png");
-        slot = loadTexture("ui/slot.png");
-        slotSelected = loadTexture("ui/slot_selected.png");
-        backpack = loadTexture("ui/backpack.png");
-        portraitFemale = loadTexture("ui/portrait_female.png");
-        portraitMale = loadTexture("ui/portrait_male.png");
+        slot = loadTexture("ui/bottom_inventory_not selected.png");
+        slotSelected = loadTexture("ui/bottom_inventory_selected.png");
+        startButton = loadTexture("ui/button_start_day.png");
         for (int i = 0; i < ITEMS.length; i++) {
             icons[i] = loadTexture(ITEMS[i].iconPath);
         }
@@ -120,6 +128,9 @@ public class GoBagScreen {
 
         font = makeFont(FONT_SIZE, 3);
         smallFont = makeFont(SMALL_FONT_SIZE, 2);
+        nameFont = makePixelFont("fonts/PixelOperator-Bold.ttf", NAME_FONT_SIZE);   // item names
+        descFont = makePixelFont("fonts/PixelOperator.ttf", DESC_FONT_SIZE);        // item descriptions
+        tipFont = makeFontFrom("fonts/objective.ttf", TIP_FONT_SIZE, 2);           // 210 Hayanbunpil, the Day 1 tip
 
         lastMouseX = Gdx.input.getX();
         lastMouseY = Gdx.input.getY();
@@ -131,8 +142,26 @@ public class GoBagScreen {
         return t;
     }
 
+    // a Pixel Operator font: no outline, dark text on the light pages (coloured when drawn)
+    private BitmapFont makePixelFont(String path, int size) {
+        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal(path));
+        FreeTypeFontGenerator.FreeTypeFontParameter p = new FreeTypeFontGenerator.FreeTypeFontParameter();
+        p.size = size;
+        p.color = Color.WHITE;
+        p.minFilter = Texture.TextureFilter.Nearest;
+        p.magFilter = Texture.TextureFilter.Nearest;
+        BitmapFont f = gen.generateFont(p);
+        gen.dispose();
+        return f;
+    }
+
     private BitmapFont makeFont(int size, int border) {
-        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal("fonts/menu.ttf"));
+        return makeFontFrom("fonts/menu.ttf", size, border);
+    }
+
+    // white letters with a black outline from any font file
+    private BitmapFont makeFontFrom(String path, int size, int border) {
+        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal(path));
         FreeTypeFontGenerator.FreeTypeFontParameter p = new FreeTypeFontGenerator.FreeTypeFontParameter();
         p.size = size;
         p.color = Color.WHITE;
@@ -189,9 +218,7 @@ public class GoBagScreen {
 
     private int menuUnderMouse(float x, float y) {
         for (int i = 0; i < menuItems.length; i++) {
-            layout.setText(font, menuItems[i]);
-            float top = MENU_TOP_Y - i * MENU_SPACING;
-            if (x >= MENU_X && x <= MENU_X + layout.width && y >= top - layout.height && y <= top) {
+            if (x >= START_X && x <= START_X + START_W && y >= START_Y && y <= START_Y + START_H) {
                 return i;
             }
         }
@@ -288,7 +315,8 @@ public class GoBagScreen {
         int gridHover = gridUnderMouse(mouse.x, mouse.y);
         int bagHover = bagUnderMouse(mouse.x, mouse.y);
         int menuHover = menuUnderMouse(mouse.x, mouse.y);
-        int hoverNow = gridHover != -1 ? gridHover : menuHover != -1 ? 1000 + menuHover : -1;
+        boolean exitHover = overExit(mouse.x, mouse.y);
+        int hoverNow = gridHover != -1 ? gridHover : menuHover != -1 ? 1000 + menuHover : exitHover ? 2000 : -1;
         if (hoverNow != -1 && hoverNow != lastHovered) SoundManager.playUi(SoundEffect.HOVER);
         lastHovered = hoverNow;
 
@@ -300,6 +328,8 @@ public class GoBagScreen {
         if (mouseMoved && menuHover != -1) { selected = menuHover; onMenu = true; }
 
         if (!Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) return -1;
+
+        if (exitHover) return 1;   // EXIT: back, same as Esc
 
         if (gridHover != -1) {
             cursor = gridHover;
@@ -314,6 +344,10 @@ public class GoBagScreen {
             return 1;
         }
         return -1;
+    }
+
+    private boolean overExit(float x, float y) {
+        return x >= EXIT_X && x <= EXIT_X + EXIT_SIZE && y >= EXIT_Y && y <= EXIT_Y + EXIT_SIZE;
     }
 
     // ---- drawing ----
@@ -336,61 +370,48 @@ public class GoBagScreen {
         shape.end();
 
         batch.begin();
+        // (no rain here: just the book)
 
-        // panel in the middle, at the biggest whole-number scale that fits
-        float s = Math.max(1, (int) Math.min(SCREEN_W / panel.getWidth(), SCREEN_H / panel.getHeight()));
-        float panelW = panel.getWidth() * s;
-        float panelH = panel.getHeight() * s;
-        batch.draw(panel, (SCREEN_W - panelW) / 2f, (SCREEN_H - panelH) / 2f, panelW, panelH);
-
-        font.draw(batch, "PACK UP YOUR BAG", 0, TITLE_Y, SCREEN_W, Align.center, false);
+        // the book picture fills the screen (title, page headers and the boy are in it)
+        batch.draw(panel, 0, 0, SCREEN_W, SCREEN_H);
 
         drawLeftSide();
         drawGrid();
         drawInfo();
         drawMenu();
-        drawRain();
         if (gameState.day == 1) drawDay1Tip();
 
         batch.end();
     }
 
-    // Day 1 only: one line at the bottom telling the player what to do next
+    // Day 1 only: one line at the bottom telling the player what to do next (under the book)
     private void drawDay1Tip() {
         String tip;
         if (!gameState.has("School ID")) tip = "Click the School ID to pack it. You need it to enter school!";
         else if (!gameState.has("Water")) tip = "Mom said to bring water. Pack the Water too.";
         else tip = "Only " + GameState.BAG_SIZE + " slots: pack for the weather. Then press START DAY.";
         float pulse = 0.5f + 0.5f * (float) Math.sin(stateTime * 4f);
-        smallFont.setColor(1f, 0.85f + 0.15f * pulse, 0.3f + 0.7f * pulse, 1f);   // yellow <-> white
-        smallFont.draw(batch, tip, 0, DAY1_TIP_Y, SCREEN_W, Align.center, false);
-        smallFont.setColor(Color.WHITE);
+        tipFont.setColor(1f, 0.85f + 0.15f * pulse, 0.3f + 0.7f * pulse, 1f);   // yellow <-> white
+        tipFont.draw(batch, tip, 0, DAY1_TIP_Y, SCREEN_W, Align.center, false);   // 210 Hayanbunpil, like the objective
+        tipFont.setColor(Color.WHITE);
     }
 
-    // portrait, backpack, counter and the 4 bag slots
+    // EQUIPMENT page: the 4 bag slots under "EQUIPPED" and the 2/4 counter under them
     private void drawLeftSide() {
-        Texture portrait = gameState.isFemale ? portraitFemale : portraitMale;
-        float pw = portrait.getWidth() * PORTRAIT_SCALE;
-        float ph = portrait.getHeight() * PORTRAIT_SCALE;
-        batch.draw(portrait, PORTRAIT_X, PORTRAIT_TOP_Y - ph, pw, ph);
-
-        batch.draw(backpack, BACKPACK_X, BACKPACK_Y,
-            backpack.getWidth() * BACKPACK_SCALE, backpack.getHeight() * BACKPACK_SCALE);
-
-        // counter turns red for a moment when the bag is full
-        font.setColor(flashTimer > 0 ? red : Color.WHITE);
-        font.draw(batch, gameState.bag.size() + "/" + GameState.BAG_SIZE, COUNTER_X, COUNTER_Y);
-        font.setColor(Color.WHITE);
-
         for (int i = 0; i < GameState.BAG_SIZE; i++) {
             batch.draw(slot, bagX(i), BAG_Y, slotSize(), slotSize());
             if (i < gameState.bag.size()) {
                 drawIcon(iconFor(gameState.bag.get(i)), bagX(i), BAG_Y);
             }
         }
+
+        // "BAG 2/4" in Pixel Operator (like the shop); turns red for a moment when the bag is full
+        descFont.setColor(flashTimer > 0 ? red : PAGE_TEXT);
+        descFont.draw(batch, "BAG " + gameState.bag.size() + "/" + GameState.BAG_SIZE, LEFT_PAGE_MID_X - 100f, COUNTER_Y,
+            200f, Align.center, false);
     }
 
-    // the 8 items, 4 across and 2 down. packed ones are dimmed
+    // ITEMS page: the 8 items, 4 across and 2 down. packed ones are dimmed
     private void drawGrid() {
         for (int i = 0; i < ITEMS.length; i++) {
             boolean isCursor = !onMenu && i == cursor;
@@ -420,7 +441,7 @@ public class GoBagScreen {
         return null;
     }
 
-    // name and description of the item under the mouse (or the keyboard cursor)
+    // name and description of the item under the mouse (or the keyboard cursor), under the grid
     private void drawInfo() {
         Item item = null;
         int bagHover = bagUnderMouse(mouse.x, mouse.y);
@@ -429,39 +450,50 @@ public class GoBagScreen {
         if (item == null) return;
 
         float y = INFO_TOP_Y;
-        font.draw(batch, item.name.toUpperCase(), INFO_X, y);
-        y -= font.getCapHeight() + 24f;
-
-        layout.setText(smallFont, item.description, Color.WHITE, INFO_W, Align.left, true);
-        smallFont.draw(batch, layout, INFO_X, y);
-        y -= layout.height + 16f;
-
-        if (item.required) {
-            smallFont.setColor(red);
-            smallFont.draw(batch, "REQUIRED", INFO_X, y);
-            smallFont.setColor(Color.WHITE);
+        String name = item.name.toUpperCase();
+        nameFont.setColor(PAGE_TEXT);
+        nameFont.draw(batch, name, INFO_X, y);   // Pixel Operator Bold, bigger
+        if (item.required) {   // "REQUIRED" beside the name, to save room
+            layout.setText(nameFont, name);
+            descFont.setColor(red);
+            descFont.draw(batch, "REQUIRED", INFO_X + layout.width + 16f, y - 4f);
         }
+        y -= nameFont.getCapHeight() + 18f;
+
+        layout.setText(descFont, item.description, PAGE_TEXT, INFO_W, Align.left, true);   // Pixel Operator
+        descFont.draw(batch, layout, INFO_X, y);
     }
 
-    // START DAY / BACK with the arrow, plus the School ID warning
+    // the START DAY button, plus the School ID warning above the book
     private void drawMenu() {
-        for (int i = 0; i < menuItems.length; i++) {
-            font.setColor(onMenu && i == selected ? orange : Color.WHITE);
-            font.draw(batch, menuItems[i], MENU_X, MENU_TOP_Y - i * MENU_SPACING);
-        }
-        font.setColor(Color.WHITE);
+        // START DAY: darker while the mouse is on it
+        boolean pointed = menuUnderMouse(mouse.x, mouse.y) == 0;
+        float shade = pointed ? BUTTON_DARK : 1f;
+        batch.setColor(shade, shade, shade, 1f);
+        batch.draw(startButton, START_X, START_Y, START_W, START_H);
+        batch.setColor(Color.WHITE);
 
-        if (onMenu) {
-            float arrowW = arrow.getWidth() * ARROW_SCALE;
-            float arrowH = arrow.getHeight() * ARROW_SCALE;
-            float arrowY = MENU_TOP_Y - selected * MENU_SPACING - font.getCapHeight() / 2f - arrowH / 2f;
-            batch.draw(arrow, MENU_X - arrowW - 15f, arrowY, arrowW, arrowH);
-        }
+        // EXIT: red square with a white X, darker while the mouse is on it
+        float exitShade = overExit(mouse.x, mouse.y) ? BUTTON_DARK : 1f;
+        batch.end();
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        shape.setProjectionMatrix(camera.combined);
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        shape.setColor(EXIT_EDGE);
+        shape.rect(EXIT_X, EXIT_Y, EXIT_SIZE, EXIT_SIZE);
+        shape.setColor(EXIT_FILL.r * exitShade, EXIT_FILL.g * exitShade, EXIT_FILL.b * exitShade, 1f);
+        shape.rect(EXIT_X + 3f, EXIT_Y + 3f, EXIT_SIZE - 6f, EXIT_SIZE - 6f);
+        float pad = EXIT_SIZE * 0.28f;
+        shape.setColor(exitShade, exitShade, exitShade, 1f);
+        shape.rectLine(EXIT_X + pad, EXIT_Y + pad, EXIT_X + EXIT_SIZE - pad, EXIT_Y + EXIT_SIZE - pad, 4f);
+        shape.rectLine(EXIT_X + pad, EXIT_Y + EXIT_SIZE - pad, EXIT_X + EXIT_SIZE - pad, EXIT_Y + pad, 4f);
+        shape.end();
+        batch.begin();
 
         if (messageTimer > 0) {
-            smallFont.setColor(red);
-            smallFont.draw(batch, "Pack your School ID!", MESSAGE_X, MESSAGE_Y);
-            smallFont.setColor(Color.WHITE);
+            tipFont.setColor(red);   // 210 Hayanbunpil, like the other tips
+            tipFont.draw(batch, "Pack your School ID!", 0, MESSAGE_Y, SCREEN_W, Align.center, false);
+            tipFont.setColor(Color.WHITE);
         }
     }
 
@@ -490,13 +522,14 @@ public class GoBagScreen {
         arrow.dispose();
         slot.dispose();
         slotSelected.dispose();
-        backpack.dispose();
-        portraitFemale.dispose();
-        portraitMale.dispose();
+        startButton.dispose();
         rainTex.dispose();
         rainFarTex.dispose();
         for (Texture t : icons) t.dispose();
         font.dispose();
         smallFont.dispose();
+        nameFont.dispose();
+        descFont.dispose();
+        tipFont.dispose();
     }
 }

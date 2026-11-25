@@ -59,6 +59,7 @@ public class JeepneyScreen {
     private final ArrayList<JeepneyStop> choices = new ArrayList<>();   // other stops, closest first
     private int selected = -1;
     private DaySettings.Jeepneys service = DaySettings.Jeepneys.RUNNING;
+    private int day = 1;
     private String message = "";
     private float messageTimer = 0f;
 
@@ -108,15 +109,22 @@ public class JeepneyScreen {
     }
 
     private boolean running() {
-        return service == DaySettings.Jeepneys.RUNNING || service == DaySettings.Jeepneys.DELAYED
-            || service == DaySettings.Jeepneys.REROUTED;
+        return (service == DaySettings.Jeepneys.RUNNING || service == DaySettings.Jeepneys.DELAYED
+            || service == DaySettings.Jeepneys.REROUTED) && hasTrips(here);
+    }
+
+    // this stop has trips today (on flooded days only some stops do, see DaySettings)
+    private boolean hasTrips(JeepneyStop s) {
+        return s == null || DaySettings.isStopOpen(day, s.getId());
     }
 
     // ---- open / close ----
 
-    public void open(JeepneyStop here, List<JeepneyStop> allStops, DaySettings.Jeepneys service) {
+    // day: for which stops have trips today (DaySettings.isStopOpen)
+    public void open(JeepneyStop here, List<JeepneyStop> allStops, DaySettings.Jeepneys service, int day) {
         this.here = here;
         this.service = service;
+        this.day = day;
         choices.clear();
         for (JeepneyStop s : allStops) if (s != here) choices.add(s);
         choices.sort((a, b) -> Float.compare(here.distanceTo(a), here.distanceTo(b)));
@@ -224,7 +232,8 @@ public class JeepneyScreen {
 
     private int tryRide() {
         if (!running()) {
-            showMessage(service == DaySettings.Jeepneys.SUSPENDED ? "No trips today: weather advisory." : "No jeepney is coming...");
+            showMessage(service == DaySettings.Jeepneys.SUSPENDED ? "No trips today: weather advisory."
+                : !hasTrips(here) ? "This stop is flooded. Walk to another stop." : "No jeepney is coming...");
             return NOTHING;
         }
         if (selected < 0) {
@@ -232,6 +241,10 @@ public class JeepneyScreen {
             return NOTHING;
         }
         JeepneyStop to = choices.get(selected);
+        if (!hasTrips(to)) {
+            showMessage("That stop is flooded. No trips there today.");
+            return NOTHING;
+        }
         float distance = here.distanceTo(to);
         int price = fare(distance);
         if (!gameState.spend(price)) {
@@ -298,8 +311,9 @@ public class JeepneyScreen {
 
         if (!running()) {
             font.setColor(RED);
-            String why = service == DaySettings.Jeepneys.SUSPENDED
-                ? "NO TRIPS - WEATHER ADVISORY" : "No jeepneys today. Drivers are avoiding the roads.";
+            String why = service == DaySettings.Jeepneys.SUSPENDED ? "NO TRIPS - WEATHER ADVISORY"
+                : !hasTrips(here) ? "This stop is flooded. No jeepneys stop here today. Walk to another stop."
+                : "No jeepneys today. Drivers are avoiding the roads.";
             font.draw(batch, why, px + 40f, py + PANEL_H / 2f + 20f, PANEL_W - 80f, Align.center, true);
         } else {
             for (int i = 0; i < choices.size(); i++) {
@@ -308,6 +322,14 @@ public class JeepneyScreen {
                 int price = fare(d);
                 float y = rowTop(i);
                 boolean affordable = price <= gameState.money;
+                if (!hasTrips(s)) {
+                    // flooded: greyed out, no time or fare
+                    font.setColor(i == selected ? ORANGE : GREY);
+                    font.draw(batch, s.getName(), px + 50f, y);
+                    smallFont.setColor(RED);
+                    smallFont.draw(batch, "FLOODED - no trips", px + 470f, y - 4f);
+                    continue;
+                }
                 font.setColor(i == selected ? ORANGE : Color.WHITE);
                 font.draw(batch, s.getName(), px + 50f, y);
                 smallFont.setColor(GREY);
@@ -322,7 +344,7 @@ public class JeepneyScreen {
                 smallFont.draw(batch, "Rain: jeepneys are slow to come today.", px, buttonY() + BUTTON_H + 36f, PANEL_W, Align.center, false);
             } else if (service == DaySettings.Jeepneys.REROUTED) {
                 smallFont.setColor(ORANGE);
-                smallFont.draw(batch, "Some roads are flooded: routes may change.", px, buttonY() + BUTTON_H + 36f, PANEL_W, Align.center, false);
+                smallFont.draw(batch, "Flooded roads: only some stops are open today.", px, buttonY() + BUTTON_H + 36f, PANEL_W, Align.center, false);
             }
         }
 

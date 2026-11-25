@@ -122,6 +122,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private Animation<TextureRegion> umbWalkFront, umbWalkBack, umbWalkRight, umbWalkLeft;   // umbrella open
     private TextureRegion umbFrontStand, umbBackStand, umbRightStand, umbLeftStand;
     private boolean umbrellaFrame = false;                  // this frame's picture is an umbrella one
+    private boolean umbrellaPutOnLast = false;              // raincoat and umbrella both on: which was put on last (that one shows)
     private static final float UMBRELLA_PAD_SIDE = 24f;     // umbrella pictures reach this far past the normal one (art pixels)...
     private static final float UMBRELLA_PAD_BOTTOM = 6f;    // ...and this far below its feet
     private TextureRegion eatingFrame;                      // ui/eating_1.png, while eating a snack
@@ -242,6 +243,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float SLIP_CHANCE = 0.25f;        // chance per second of sprinting on a wet road to slip
     private static final float FLOOD_STAMINA_DRAIN = 6f;   // stamina lost per second while wading in floodwater
     private static final float BLOCKER_WARN_DISTANCE = 220f; // Lily says the road is blocked when this close
+    private static final float BRANCH_TOUCH_MARGIN = 6f;     // this close to the fallen branch counts as touching it (Hurt)
     private Hazards hazards;
     private NavGrid baseGrid;                               // walkable grid without today's blockers
 
@@ -289,7 +291,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float MAP_GUIDE_PAD = 12f;         // gap around it (pixels)
 
     // ---- jeepneys (stops = "jeepney" points on the destinations layer; fares in JeepneyScreen.java) ----
-    private static final float JEEP_STOP_AREA = 140f;       // stand this close to a stop to press E
+    private static final float JEEP_STOP_AREA = 200f;       // stand this close to a stop to press E
     private static final float RIDE_SCREEN_TIME = 2f;       // seconds of "Riding the jeepney..."
     private JeepneyScreen jeepneyScreen;
     private final ArrayList<JeepneyStop> jeepStops = new ArrayList<>();
@@ -777,7 +779,7 @@ public class UntilClassGame extends ApplicationAdapter {
         } else if (mi.type.equalsIgnoreCase("jeepney")) {
             // shopId holds the stop's number in jeepStops
             if (day1ClockHeld()) startDay1Clock();   // went for the jeepney before finishing the tutorial
-            jeepneyScreen.open(jeepStops.get(Integer.parseInt(mi.shopId)), jeepStops, DaySettings.get(day).getJeepneys());
+            jeepneyScreen.open(jeepStops.get(Integer.parseInt(mi.shopId)), jeepStops, DaySettings.get(day).getJeepneys(), day);
             if (day1Step != Day1Step.OFF && day1RideTo != null) jeepneyScreen.preselect(day1RideTo);   // Day 1: the stop near school
         } else {
             Gdx.app.log("Interaction", "No action for type '" + mi.type + "'");
@@ -1264,8 +1266,9 @@ public class UntilClassGame extends ApplicationAdapter {
 
         // umbrella open (F on it): the umbrella sprites (own left pictures, so no flipping).
         // Otherwise wearing the raincoat (F on it): the raincoat sprites. Otherwise the normal ones.
-        boolean coat = raincoatOn();
-        umbrellaFrame = umbrellaOn();
+        // both on: the one put on last is the one you see
+        boolean coat = raincoatOn() && !(umbrellaOn() && umbrellaPutOnLast);
+        umbrellaFrame = umbrellaOn() && !coat;
         if (umbrellaFrame) {
             if (facingX > 0) {
                 frame = moving ? umbWalkRight.getKeyFrame(stateTime, true) : umbRightStand;
@@ -1411,6 +1414,8 @@ public class UntilClassGame extends ApplicationAdapter {
         staminaBar.drawNumber(batch, staminaFont, player);   // "73.4 / 100" on the bar (for testing balance)
         drawMoney();   // always next to the stamina bar, like the bar itself
         if (!showFullMap && !overlayOpen()) {
+            // pop-up lines first (their band along the bottom), then the inventory on top of the band
+            mapTalk.draw(batch, shape, objectiveFont, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
             inventory.update(delta);
             inventory.draw(batch, objectiveFont, gameState.bag, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         }
@@ -1424,7 +1429,6 @@ public class UntilClassGame extends ApplicationAdapter {
         if (!showFullMap && !overlayOpen()) {
             float sw = Gdx.graphics.getWidth(), sh = Gdx.graphics.getHeight();
             tutorial.draw(batch, shape, objectiveFont, sw, sh);
-            mapTalk.draw(batch, shape, objectiveFont, sw, sh);
         }
 
         if (showFullMap) {
@@ -1511,7 +1515,8 @@ public class UntilClassGame extends ApplicationAdapter {
     // ---- jeepneys ----
 
     // every "jeepney" point on the destinations layer becomes a stop you can press E at.
-    // Each is named after the closest other place, e.g. "Stop near Dali".
+    // Each uses its Name from Tiled (e.g. "Bayan Terminal"); left as "Jeepney Stop" or empty, it is named
+    // after the closest other place, e.g. "Stop near Dali".
     private void loadJeepneyStops() {
         java.util.List<Destination> places = gps.getDestinations();
         HashSet<String> usedNames = new HashSet<>();
@@ -1527,11 +1532,16 @@ public class UntilClassGame extends ApplicationAdapter {
                     closest = other;
                 }
             }
-            String name = closest == null ? "Jeepney Stop" : "Stop near " + closest.getName();
+            // your own name from Tiled wins (anything other than the default "Jeepney Stop");
+            // otherwise it is named after the closest place
+            String own = d.getName() == null ? "" : d.getName().trim();
+            String name;
+            if (!own.isEmpty() && !own.equalsIgnoreCase("Jeepney Stop")) name = own;
+            else name = closest == null ? "Jeepney Stop" : "Stop near " + closest.getName();
             String unique = name;
             for (int n = 2; !usedNames.add(unique); n++) unique = name + " " + n;   // two stops near the same place
             int index = jeepStops.size();
-            jeepStops.add(new JeepneyStop(unique, d.getX(), d.getY()));
+            jeepStops.add(new JeepneyStop(d.getId(), unique, d.getX(), d.getY()));
             Rectangle area = new Rectangle(d.getX() - JEEP_STOP_AREA / 2f, d.getY() - JEEP_STOP_AREA / 2f, JEEP_STOP_AREA, JEEP_STOP_AREA);
             mapInteractions.add(new MapInteraction(area, "jeepney", String.valueOf(index)));
         }
@@ -1543,19 +1553,7 @@ public class UntilClassGame extends ApplicationAdapter {
     // RIDE was picked: pay (already done by the panel), then the short ride screen
     private void startRide() {
         JeepneyStop to = jeepneyScreen.getRideTo();
-        rideMessage = "";
-        if (DaySettings.get(day).getJeepneys() == DaySettings.Jeepneys.REROUTED) {
-            // flooded roads: the jeepney drops you at the stop closest to the one you picked instead
-            JeepneyStop other = null;
-            for (JeepneyStop s : jeepStops) {
-                if (s == to) continue;
-                if (other == null || s.distanceTo(to) < other.distanceTo(to)) other = s;
-            }
-            if (other != null) {
-                rideMessage = "Driver: Sorry, different route today. Some roads are blocked.";
-                to = other;
-            }
-        }
+        rideMessage = "";   // (flooded days: closed stops simply can't be picked, see DaySettings.OPEN_STOPS)
         rideTo = to;
         rideMinutes = jeepneyScreen.getRideMinutes();
         rideTimer = RIDE_SCREEN_TIME;
@@ -1670,9 +1668,33 @@ public class UntilClassGame extends ApplicationAdapter {
             case USE_IT:
                 if (itemUsedThisFrame || !tutorial.isShowing()) startDay1Clock();
                 break;
+            case RIDE:
+                // at the stop but can't pay the fare anymore (spent it at the store): Andrew says so,
+                // and the plan changes to walking
+                if (near(day1StopPlace, DAY1_NEAR) && !canPayDay1Fare()) {
+                    talkEvent("nofare");
+                    day1Step = Day1Step.TO_SCHOOL;
+                    objective = "Walk to school on foot";
+                    if (day1SchoolPlace != null) trackOnly(day1SchoolPlace);
+                }
+                break;
             default:
                 break;
         }
+    }
+
+    // enough money for at least one ride from the Day 1 stop (the cheapest fare to any other stop)?
+    private boolean canPayDay1Fare() {
+        JeepneyStop from = null;
+        for (JeepneyStop s : jeepStops) {
+            if (s.getX() == day1StopPlace.getX() && s.getY() == day1StopPlace.getY()) from = s;
+        }
+        if (from == null) return true;
+        int cheapest = Integer.MAX_VALUE;
+        for (JeepneyStop s : jeepStops) {
+            if (s != from) cheapest = Math.min(cheapest, JeepneyScreen.fare(from.distanceTo(s)));
+        }
+        return cheapest == Integer.MAX_VALUE || gameState.money >= cheapest;
     }
 
     // the clock is held at 6:00 until the player has learned the basics
@@ -1709,6 +1731,16 @@ public class UntilClassGame extends ApplicationAdapter {
         day1Step = Day1Step.TO_SCHOOL;
         objective = "Get to school before class starts";
         if (day1SchoolPlace != null) trackOnly(day1SchoolPlace);
+    }
+
+    // track the school on the GPS (Days 2 and on start with this; click it on the map to turn it off)
+    private void trackSchool() {
+        for (Destination d : gps.getDestinations()) {
+            if (d.getType().equals("school")) {
+                trackOnly(d);
+                return;
+            }
+        }
     }
 
     private void trackOnly(Destination d) {
@@ -1857,12 +1889,14 @@ public class UntilClassGame extends ApplicationAdapter {
                 break;
             case ItemCatalog.UMBRELLA:
                 item.on = !item.on;
+                if (item.on) umbrellaPutOnLast = true;
                 sound.play(SoundEffect.USED_ITEM);
                 inventory.showMessage(item.on ? (weather.isWindy() ? "Umbrella open... the wind is too strong!" : "Umbrella open: you stay dry")
                     : "Umbrella closed", item.on && weather.isWindy() ? ITEM_BAD : Color.WHITE);
                 break;
             case ItemCatalog.RAINCOAT:
                 item.on = !item.on;
+                if (item.on) umbrellaPutOnLast = false;
                 sound.play(SoundEffect.USED_ITEM);
                 inventory.showMessage(item.on ? "Raincoat on: you stay dry" : "Raincoat off", Color.WHITE);
                 break;
@@ -1926,6 +1960,21 @@ public class UntilClassGame extends ApplicationAdapter {
         wasInFlood = inFlood;
 
         if (hazards.blockerNear(player.getCoreX(), player.getCoreY(), BLOCKER_WARN_DISTANCE)) talkEvent("blocked");
+
+        // touching the fallen branch (it has a wire on it): Hurt, a small push away from it, some stamina.
+        // Uses the body box (the one the branch wall stops), so it works from every side.
+        Rectangle body = player.getBodyBounds();
+        com.badlogic.gdx.math.Vector2 branch = hazards.branchTouching(body, BRANCH_TOUCH_MARGIN);
+        if (branch != null && !player.isInvulnerable()) {
+            float cx = body.x + body.width / 2f, cy = body.y + body.height / 2f;
+            player.branchHit(cx - branch.x, cy - branch.y);   // pushed away from the closest part of the branch
+            player.setHurt(true);
+            sound.play(SoundEffect.HIT_BY_CAR);
+            shakeTimer = SHAKE_TIME * 0.5f;
+            inventory.showMessage("Hurt by the branch! Use First Aid.", ITEM_BAD);
+            gameState.addRisk(clockText(), "Touched the fallen branch and wire");
+            talkEvent("branch");
+        }
     }
 
     // rainy days: a grey-blue layer over the world (darker = worse weather) and falling rain
@@ -2083,6 +2132,7 @@ public class UntilClassGame extends ApplicationAdapter {
         gameState.day = newDay;
         gameState.money += settings.getMoney();
         gameState.newDay();   // clears today's record (money spent, arrival, risks)
+        gameState.bag.clear();   // every morning starts with an empty bag: pack for today's weather on the go-bag screen
 
         // today's weather and storm hazards
         weather = settings.getWeather();
@@ -2213,7 +2263,12 @@ public class UntilClassGame extends ApplicationAdapter {
                 break;
             case LEAVE:                                               // play!
                 talkEvent("start");
+                // the flashlight always starts the day switched off (even if it was left on yesterday)
+                for (Item item : gameState.bag) {
+                    if (item.name.equals(ItemCatalog.FLASHLIGHT)) item.on = false;
+                }
                 if (day == 1) startDay1Tutorial();                    // guided tutorial, clock held at 6:00
+                else trackSchool();                                    // other days: the GPS route to school is already on
                 break;
             case SCHOOL:                                              // results, then the evening
                 onResults = true;

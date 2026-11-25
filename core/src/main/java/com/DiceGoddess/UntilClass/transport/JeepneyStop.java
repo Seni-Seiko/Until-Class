@@ -4,13 +4,19 @@ package com.DiceGoddess.UntilClass.transport;
 // the closest landmark, e.g. "Stop near Dali".
 public class JeepneyStop {
 
+    private final int id;       // the object ID in Tiled (DaySettings lists open stops by it)
     private final String name;
     private final float x, y;   // game units
 
-    public JeepneyStop(String name, float x, float y) {
+    public JeepneyStop(int id, String name, float x, float y) {
+        this.id = id;
         this.name = name;
         this.x = x;
         this.y = y;
+    }
+
+    public int getId() {
+        return id;
     }
 
     public String getName() {

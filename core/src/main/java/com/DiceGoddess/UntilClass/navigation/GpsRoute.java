@@ -107,7 +107,9 @@ public class GpsRoute {
                 if (shop != null) name = titleCase(shop.title);
             }
             if (name.isEmpty()) name = TYPE_NAMES.getOrDefault(type, "Place");
-            destinations.add(new Destination(name, type,
+            Object idProp = p.get("id");
+            int id = idProp instanceof Number ? ((Number) idProp).intValue() : -1;   // the object ID in Tiled
+            destinations.add(new Destination(id, name, type,
                 p.get("x", Float.class) * scale, p.get("y", Float.class) * scale));
         }
         for (String type : TYPE_COLORS.keySet()) {

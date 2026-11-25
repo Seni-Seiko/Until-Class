@@ -3,6 +3,7 @@ package com.DiceGoddess.UntilClass.shop;
 import com.DiceGoddess.UntilClass.GameState;
 import com.DiceGoddess.UntilClass.Item;
 import com.DiceGoddess.UntilClass.ItemCatalog;
+import com.DiceGoddess.UntilClass.KeyText;
 import com.DiceGoddess.UntilClass.audio.SoundEffect;
 import com.DiceGoddess.UntilClass.audio.SoundManager;
 import com.badlogic.gdx.Gdx;
@@ -10,6 +11,7 @@ import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
@@ -26,8 +28,10 @@ import java.util.List;
 import java.util.Map;
 
 // Sari-sari store window. Same look as "Pack Up Your Bag" (GoBagScreen), drawn over the game:
-// left = your portrait and what is in your bag, right = what the store sells, bottom = BUY / LEAVE.
-// BUY pays for the item under the cursor and puts it in the bag. E or Esc closes it.
+// left = what is in your bag, right = what the store sells and your money, top right = EXIT.
+// Clicking an item (or Enter on it) buys it: pays and puts it in the bag. EXIT, E or Esc closes it.
+// Bag full? Buying asks which bag item to leave at the store (click it or press 1-4; Esc cancels).
+// Required items (School ID) can't be left.
 public class ShopScreen {
 
     // ---- change these numbers to adjust the look (same as GoBagScreen) ----
@@ -36,31 +40,45 @@ public class ShopScreen {
     private static final float DARKEN = 0.7f;        // black over the game behind the shop
     private static final float ARROW_SCALE = 3f;
 
-    private static final float TITLE_Y = 615f;
+    // ui/shop_panel.png fills the screen (1280x720): the same book as the go-bag, for every store and market stall.
+    // The store's name goes in the title strip at the top, in 210 Hayanbunpil (objective.ttf), cream like the go-bag title.
+    private static final float TITLE_TOP_Y = 632f;                    // top of the store name
+    private static final int TITLE_FONT_SIZE = 28;
+    private static final Color TITLE_COLOR = Color.valueOf("FFF9D9");
+    private static final float BUTTON_DARK = 0.7f;                    // EXIT gets this dark while the mouse is on it
+    private static final Color PAGE_TEXT = Color.valueOf("3D2A5A");   // dark purple, like the page headers
 
-    // left side
-    private static final float PORTRAIT_X = 110f, PORTRAIT_TOP_Y = 570f, PORTRAIT_SCALE = 3f;
-    private static final float BACKPACK_X = 290f, BACKPACK_Y = 410f, BACKPACK_SCALE = 4f;
-    private static final float COUNTER_X = 440f, COUNTER_Y = 490f;
-    private static final float MONEY_BELOW_COUNTER = 50f;          // "MONEY: P50" under the 2/4 counter
-    private static final float BAG_X = 110f, BAG_Y = 290f;           // bottom-left of the first bag slot
+    // left page (EQUIPMENT): the 4 bag slots under "EQUIPPED", the 2/4 counter and money under them
+    private static final float BAG_X = 252f, BAG_Y = 186f;           // bottom-left of the first bag slot
+    private static final float COUNTER_Y = 152f;                     // top of the counter / money line
 
-    // right side
+    // right page (ITEMS): what the store sells, the item info, then the money row at the bottom
     private static final int GRID_COLS = 4;
-    private static final float GRID_X = 680f, GRID_TOP_Y = 570f;     // top-left of the grid
-    private static final float GRID_GAP = 24f;
-    private static final float INFO_X = 680f, INFO_TOP_Y = 360f, INFO_W = 500f;
+    private static final float GRID_X = 732f, GRID_TOP_Y = 522f;     // top-left of the grid
+    private static final float GRID_GAP = 16f;
+    private static final float INFO_X = 700f, INFO_TOP_Y = 420f, INFO_W = 388f;   // shops have one row of items, so higher up
+    // the money row at the bottom of the ITEMS page: thin line, "MONEY", coin + amount
+    private static final float MONEY_ROW_Y = 160f;                   // middle of the row (bottom of the page)
+    private static final float MONEY_LINE_ABOVE = 22f;               // the line is this far above the middle
+    private static final float MONEY_ICON = 28f;                     // ui/money_icon.png size
+    private static final Color MONEY_LINE = Color.valueOf("D8CFB2");
+    // the money row's animation when money is spent
+    private static final float MONEY_ANIM_TIME = 0.7f;   // seconds
+    private static final float MONEY_POP = 0.35f;        // number grows this much at first (0.35 = 35%)
+    private static final float MONEY_BOUNCE = 8f;        // coin bounces up this many pixels
+    private static final float MONEY_RISE = 30f;         // "-12" floats up this far while fading
+    private static final Color MONEY_SPENT = Color.valueOf("C9483C");   // red flash
 
-    // both grid slots and bag slots
-    private static final float SLOT_SCALE = 2f;
+    // both grid slots and bag slots (ui/slot.png and slot_selected.png, 40x40)
+    private static final float SLOT_SCALE = 1f;      // the slot pictures (bottom_inventory_...) are 64x64
     private static final float SLOT_GAP = 12f;
-    private static final float ICON_SCALE = 2f;
+    private static final float ICON_SCALE = 1.4f;    // icons fit a 32x32 box at this scale (about 45 px)
 
-    // bottom menu
-    private static final float MENU_X = 150f;
-    private static final float MENU_TOP_Y = 230f;
-    private static final float MENU_SPACING = 58f;
-    private static final float MESSAGE_X = 420f, MESSAGE_Y = 172f;
+    // EXIT (a red X) in the upper right of the book (there is no BUY button: clicking an item buys it)
+    private static final float MONEY_RIGHT = 1084f;                  // right end of the money row
+    private static final float EXIT_X = 1098f, EXIT_Y = 611f, EXIT_SIZE = 36f;          // right of the bag tab, on the frame
+    private static final Color EXIT_FILL = Color.valueOf("C9483C"), BUTTON_EDGE = Color.valueOf("2B2420");
+    private static final float MESSAGE_Y = 698f;                     // messages and the "Bag full!" question, above the book
 
     private static final float RAIN_SCALE = 4f;
     private static final float RAIN_SPEED_DOWN = 600f, RAIN_SPEED_LEFT = 120f;
@@ -70,6 +88,8 @@ public class ShopScreen {
 
     private static final int FONT_SIZE = 36;
     private static final int SMALL_FONT_SIZE = 24;
+    private static final int NAME_FONT_SIZE = 32;    // PixelOperator-Bold, item names
+    private static final int DESC_FONT_SIZE = 24;    // PixelOperator, item descriptions
     // --------------------------------------------------
 
     private final GameState gameState;
@@ -77,22 +97,30 @@ public class ShopScreen {
     private final FitViewport viewport;
     private final SpriteBatch batch;
     private final ShapeRenderer shape;
-    private final Texture panel, arrow, slot, slotSelected, backpack, portraitFemale, portraitMale;
+    private final Texture panel, arrow, slot, slotSelected, coin, pixel;
     private final Texture rainTex, rainFarTex;
     private final Map<String, Texture> icons = new HashMap<>();  // icon path -> picture, loaded once
     private final BitmapFont font, smallFont;
+    private BitmapFont nameFont, descFont;   // Pixel Operator (no outline), for the item info
+    private BitmapFont titleFont;            // 210 Hayanbunpil, the store name at the top
+    private BitmapFont tipFont;              // 210 Hayanbunpil, the messages ("Bought Water!", "Bag full!...")
     private float stateTime = 0f;
 
     private Shop shop;            // the open shop, or null when closed
     private boolean open = false;
 
-    private final String[] menuItems = {"BUY", "LEAVE"};
+    private final String[] menuItems = {"EXIT"};   // the only button (the red X)
     private boolean onMenu = false;   // false = cursor is on the item grid, true = on the bottom menu
     private int cursor = 0;           // which grid item the keyboard is on
     private int selected = 0;         // which menu word is selected
     private float messageTimer = 0f;  // > 0 while the message shows
     private String message = "";
     private boolean boughtThisVisit = false;
+    private ShopItem swapFor = null;   // bag full: waiting for the player to pick an item to leave for this
+    private int lastMoney = 0;          // money last frame (to notice spending)
+    private int countFrom = 0;          // the amount before paying (the number counts down from it)
+    private int spentAmount = 0;        // for the "-12"
+    private float moneyAnim = 0f;       // > 0 while the spend animation plays
 
     private final Color orange = new Color(1f, 0.6f, 0.2f, 1f);
     private final Color red = new Color(1f, 0.25f, 0.25f, 1f);
@@ -110,13 +138,16 @@ public class ShopScreen {
         batch = new SpriteBatch();
         shape = new ShapeRenderer();
 
-        panel = loadTexture("ui/gobag_panel.png");
+        panel = loadTexture("ui/shop_panel.png");
+        coin = loadTexture("ui/money_icon.png");
+        Pixmap white = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+        white.setColor(Color.WHITE);
+        white.fill();
+        pixel = new Texture(white);   // 1x1 white, for thin lines
+        white.dispose();
         arrow = loadTexture("ui/arrow.png");
-        slot = loadTexture("ui/slot.png");
-        slotSelected = loadTexture("ui/slot_selected.png");
-        backpack = loadTexture("ui/backpack.png");
-        portraitFemale = loadTexture("ui/portrait_female.png");
-        portraitMale = loadTexture("ui/portrait_male.png");
+        slot = loadTexture("ui/bottom_inventory_not selected.png");
+        slotSelected = loadTexture("ui/bottom_inventory_selected.png");
 
         rainTex = loadTexture("ui/rain.png");
         rainFarTex = loadTexture("ui/rain_far.png");
@@ -125,6 +156,10 @@ public class ShopScreen {
 
         font = makeFont(FONT_SIZE, 3);
         smallFont = makeFont(SMALL_FONT_SIZE, 2);
+        nameFont = makePixelFont("fonts/PixelOperator-Bold.ttf", NAME_FONT_SIZE);   // item names
+        descFont = makePixelFont("fonts/PixelOperator.ttf", DESC_FONT_SIZE);        // item descriptions
+        titleFont = makePixelFont("fonts/objective.ttf", TITLE_FONT_SIZE);         // 210 Hayanbunpil, the store name (no outline)
+        tipFont = makeTipFont();                                                    // 210 Hayanbunpil with an outline, the messages
     }
 
     private Texture loadTexture(String path) {
@@ -140,6 +175,32 @@ public class ShopScreen {
             icons.put(path, Gdx.files.internal(path).exists() ? loadTexture(path) : null);
         }
         return icons.get(path);
+    }
+
+    // the tips/messages font: 210 Hayanbunpil (objective.ttf), white with a black outline, coloured when drawn
+    private BitmapFont makeTipFont() {
+        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal("fonts/objective.ttf"));
+        FreeTypeFontGenerator.FreeTypeFontParameter p = new FreeTypeFontGenerator.FreeTypeFontParameter();
+        p.size = 24;
+        p.color = Color.WHITE;
+        p.borderWidth = 2;
+        p.borderColor = Color.BLACK;
+        BitmapFont f = gen.generateFont(p);
+        gen.dispose();
+        return f;
+    }
+
+    // a Pixel Operator font: no outline, dark text on the light pages (coloured when drawn)
+    private BitmapFont makePixelFont(String path, int size) {
+        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal(path));
+        FreeTypeFontGenerator.FreeTypeFontParameter p = new FreeTypeFontGenerator.FreeTypeFontParameter();
+        p.size = size;
+        p.color = Color.WHITE;
+        p.minFilter = Texture.TextureFilter.Nearest;
+        p.magFilter = Texture.TextureFilter.Nearest;
+        BitmapFont f = gen.generateFont(p);
+        gen.dispose();
+        return f;
     }
 
     private BitmapFont makeFont(int size, int border) {
@@ -173,6 +234,9 @@ public class ShopScreen {
         selected = 0;
         messageTimer = 0f;
         boughtThisVisit = false;
+        lastMoney = gameState.money;   // no animation for money that changed while the shop was closed
+        moneyAnim = 0f;
+        swapFor = null;
         viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
         lastMouseX = Gdx.input.getX();
         lastMouseY = Gdx.input.getY();
@@ -229,9 +293,8 @@ public class ShopScreen {
 
     private int menuUnderMouse(float x, float y) {
         for (int i = 0; i < menuItems.length; i++) {
-            layout.setText(font, menuItems[i]);
-            float top = MENU_TOP_Y - i * MENU_SPACING;
-            if (x >= MENU_X && x <= MENU_X + layout.width && y >= top - layout.height && y <= top) {
+            float[] r = buttonRect(i);
+            if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
                 return i;
             }
         }
@@ -258,7 +321,12 @@ public class ShopScreen {
         }
         ShopItem item = items().get(cursor);
         if (gameState.isBagFull()) {
-            showMessage("Your bag is full!");
+            if (gameState.money < item.price) {
+                showMessage("Not enough money!");
+            } else {
+                swapFor = item;   // ask which bag item to leave here (the question is drawn by drawMenu)
+                SoundManager.playUi(SoundEffect.HOVER);
+            }
         } else if (!gameState.spend(item.price)) {
             showMessage("Not enough money!");
         } else {
@@ -273,13 +341,36 @@ public class ShopScreen {
         return boughtThisVisit;
     }
 
+    // leave bag item i at the store and buy swapFor in its place
+    private void swapOut(int i) {
+        if (swapFor == null || i < 0 || i >= gameState.bag.size()) return;
+        Item leaving = gameState.bag.get(i);
+        if (leaving.required) {
+            showMessage("You need your " + leaving.name + "!");
+            return;
+        }
+        if (!gameState.spend(swapFor.price)) {
+            showMessage("Not enough money!");
+            swapFor = null;
+            return;
+        }
+        gameState.bag.set(i, ItemCatalog.create(swapFor.name));
+        boughtThisVisit = true;
+        showMessage("Left your " + leaving.name + ", bought " + swapFor.name + "!", green);
+        swapFor = null;
+    }
+
     // call once per frame while open (the game is frozen behind it)
     public void update(float delta) {
         if (!open) return;
         stateTime += delta;
         messageTimer -= delta;
 
-        // E or Esc leaves the store
+        // E or Esc: stop picking an item to leave, or leave the store
+        if (swapFor != null && (Gdx.input.isKeyJustPressed(Input.Keys.E) || Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE))) {
+            swapFor = null;
+            return;
+        }
         if (Gdx.input.isKeyJustPressed(Input.Keys.E) || Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
             close();
             return;
@@ -295,6 +386,14 @@ public class ShopScreen {
         boolean left = Gdx.input.isKeyJustPressed(Input.Keys.A) || Gdx.input.isKeyJustPressed(Input.Keys.LEFT);
         boolean right = Gdx.input.isKeyJustPressed(Input.Keys.D) || Gdx.input.isKeyJustPressed(Input.Keys.RIGHT);
         boolean enter = Gdx.input.isKeyJustPressed(Input.Keys.ENTER) || Gdx.input.isKeyJustPressed(Input.Keys.SPACE);
+
+        // picking an item to leave: 1-4 choose the bag slot
+        if (swapFor != null) {
+            int[] keys = {Input.Keys.NUM_1, Input.Keys.NUM_2, Input.Keys.NUM_3, Input.Keys.NUM_4};
+            for (int k = 0; k < keys.length; k++) {
+                if (Gdx.input.isKeyJustPressed(keys[k])) swapOut(k);
+            }
+        }
 
         int count = items().size();
 
@@ -326,10 +425,7 @@ public class ShopScreen {
             else if (selected > 0) selected--;
         }
         if (down) selected = (selected + 1) % menuItems.length;
-        if (enter) {
-            if (selected == 0) { tryBuy(); return false; }
-            return true;
-        }
+        if (enter) return true;   // EXIT
         return false;
     }
 
@@ -339,7 +435,8 @@ public class ShopScreen {
         viewport.unproject(mouse);
         int gridHover = gridUnderMouse(mouse.x, mouse.y);
         int menuHover = menuUnderMouse(mouse.x, mouse.y);
-        int hoverNow = gridHover != -1 ? gridHover : menuHover != -1 ? 1000 + menuHover : -1;
+        int bagHoverNow = swapFor != null ? bagUnderMouse(mouse.x, mouse.y) : -1;   // bag slots count while choosing
+        int hoverNow = gridHover != -1 ? gridHover : menuHover != -1 ? 1000 + menuHover : bagHoverNow != -1 ? 2000 + bagHoverNow : -1;
         if (hoverNow != -1 && hoverNow != lastHovered) SoundManager.playUi(SoundEffect.HOVER);
         lastHovered = hoverNow;
 
@@ -352,6 +449,14 @@ public class ShopScreen {
 
         if (!Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) return false;
 
+        if (swapFor != null) {
+            if (bagHoverNow != -1) {
+                swapOut(bagHoverNow);   // clicked the bag item to leave
+                return false;
+            }
+            swapFor = null;   // clicked somewhere else: stop choosing (buying again asks again)
+        }
+
         if (gridHover != -1) {
             cursor = gridHover;
             onMenu = false;
@@ -359,8 +464,7 @@ public class ShopScreen {
         } else if (menuHover != -1) {
             selected = menuHover;
             onMenu = true;
-            if (menuHover == 0) tryBuy();
-            else return true;
+            return true;   // EXIT
         }
         return false;
     }
@@ -387,50 +491,104 @@ public class ShopScreen {
 
         batch.begin();
 
-        // panel in the middle, at the biggest whole-number scale that fits
-        float s = Math.max(1, (int) Math.min(SCREEN_W / panel.getWidth(), SCREEN_H / panel.getHeight()));
-        float panelW = panel.getWidth() * s;
-        float panelH = panel.getHeight() * s;
-        batch.draw(panel, (SCREEN_W - panelW) / 2f, (SCREEN_H - panelH) / 2f, panelW, panelH);
-
+        // the book picture fills the screen, with the store's name in its title strip
+        batch.draw(panel, 0, 0, SCREEN_W, SCREEN_H);
         String title = shop != null ? shop.title.toUpperCase() : "SARI-SARI STORE";
-        font.draw(batch, title, 0, TITLE_Y, SCREEN_W, Align.center, false);
+        titleFont.setColor(TITLE_COLOR);
+        titleFont.draw(batch, title, 0, TITLE_TOP_Y, SCREEN_W, Align.center, false);
 
         drawLeftSide();
         drawGrid();
         drawInfo();
+        drawMoneyRow();
         drawMenu();
-        drawRain();
 
         batch.end();
     }
 
-    // portrait, backpack, counter and the 4 bag slots (what you are carrying right now)
+    // EQUIPMENT page: the 4 bag slots (what you are carrying right now), the 2/4 counter and your money
     private void drawLeftSide() {
-        Texture portrait = gameState.isFemale ? portraitFemale : portraitMale;
-        float pw = portrait.getWidth() * PORTRAIT_SCALE;
-        float ph = portrait.getHeight() * PORTRAIT_SCALE;
-        batch.draw(portrait, PORTRAIT_X, PORTRAIT_TOP_Y - ph, pw, ph);
-
-        batch.draw(backpack, BACKPACK_X, BACKPACK_Y,
-            backpack.getWidth() * BACKPACK_SCALE, backpack.getHeight() * BACKPACK_SCALE);
-
-        font.draw(batch, gameState.bag.size() + "/" + GameState.BAG_SIZE, COUNTER_X, COUNTER_Y);
-
-        // money ("P" for pesos: the pixel font has no peso sign)
-        smallFont.setColor(orange);
-        smallFont.draw(batch, "MONEY: P" + gameState.money, COUNTER_X, COUNTER_Y - MONEY_BELOW_COUNTER);
-        smallFont.setColor(Color.WHITE);
-
+        // while choosing what to leave: the items you can leave blink reddish, the one under the mouse is
+        // highlighted, the School ID is faded (it can't be left), and the slots get their numbers
+        int bagHover = swapFor != null ? bagUnderMouse(mouse.x, mouse.y) : -1;
+        float pulse = 0.6f + 0.4f * (float) Math.sin(stateTime * 6f);
         for (int i = 0; i < GameState.BAG_SIZE; i++) {
-            batch.draw(slot, bagX(i), BAG_Y, slotSize(), slotSize());
+            boolean canLeave = swapFor != null && i < gameState.bag.size() && !gameState.bag.get(i).required;
+            if (canLeave) batch.setColor(1f, pulse, pulse, 1f);
+            batch.draw(i == bagHover && canLeave ? slotSelected : slot, bagX(i), BAG_Y, slotSize(), slotSize());
+            batch.setColor(Color.WHITE);
             if (i < gameState.bag.size()) {
+                if (swapFor != null && gameState.bag.get(i).required) batch.setColor(1f, 1f, 1f, 0.4f);
                 drawIcon(icon(gameState.bag.get(i).iconPath), bagX(i), BAG_Y);
+                batch.setColor(Color.WHITE);
             }
+            if (swapFor != null) {
+                smallFont.setColor(PAGE_TEXT);
+                smallFont.draw(batch, String.valueOf(i + 1), bagX(i) + 6f, BAG_Y + slotSize() - 6f);
+                smallFont.setColor(Color.WHITE);
+            }
+        }
+
+        // "BAG 2/4" under the slots (the money is at the bottom of the ITEMS page)
+        float rowLeft = BAG_X, rowRight = bagX(GameState.BAG_SIZE - 1) + slotSize();
+        descFont.setColor(PAGE_TEXT);
+        descFont.draw(batch, "BAG " + gameState.bag.size() + "/" + GameState.BAG_SIZE, rowLeft, COUNTER_Y,
+            rowRight - rowLeft, Align.center, false);
+    }
+
+    // the money row at the bottom of the ITEMS page:
+    // a thin line, "MONEY" on the left, the coin and the amount on the right (Pixel Operator)
+    private void drawMoneyRow() {
+        float left = INFO_X, right = MONEY_RIGHT;
+        float mid = MONEY_ROW_Y;
+        batch.setColor(MONEY_LINE);
+        batch.draw(pixel, left, mid + MONEY_LINE_ABOVE, right - left, 2f);   // the thin line above the row
+        batch.setColor(Color.WHITE);
+
+        nameFont.setColor(PAGE_TEXT);
+        nameFont.draw(batch, "MONEY", left, mid + nameFont.getCapHeight() / 2f);
+
+        // money went down (bought something): the number counts down, pops and flashes red, the coin bounces,
+        // and "-12" floats up and fades
+        float dt = Gdx.graphics.getDeltaTime();
+        if (gameState.money < lastMoney) {
+            spentAmount = lastMoney - gameState.money;
+            countFrom = lastMoney;
+            moneyAnim = MONEY_ANIM_TIME;
+        }
+        lastMoney = gameState.money;
+        if (moneyAnim > 0f) moneyAnim = Math.max(0f, moneyAnim - dt);
+        float t = moneyAnim / MONEY_ANIM_TIME;                   // 1 just after paying -> 0 when settled
+        int shown = Math.round(gameState.money + (countFrom - gameState.money) * t * t);   // counts down quickly, then eases
+
+        float pop = 1f + MONEY_POP * t;
+        float oldX = nameFont.getData().scaleX, oldY = nameFont.getData().scaleY;
+        nameFont.getData().setScale(oldX * pop, oldY * pop);
+        String amount = String.valueOf(shown);
+        layout.setText(nameFont, amount);
+        float amountX = right - layout.width;
+        Color numberColor = new Color(PAGE_TEXT).lerp(MONEY_SPENT, t);
+        nameFont.setColor(numberColor);
+        nameFont.draw(batch, amount, amountX, mid + nameFont.getCapHeight() / 2f);
+        nameFont.getData().setScale(oldX, oldY);
+        nameFont.setColor(PAGE_TEXT);
+
+        // coin: bounces up and down a few times, a little bigger at first
+        float bounce = MONEY_BOUNCE * t * Math.abs((float) Math.sin((1f - t) * Math.PI * 3f));
+        float size = MONEY_ICON * (1f + MONEY_POP * 0.6f * t);
+        batch.draw(coin, amountX - size - 10f, mid - size / 2f + bounce, size, size);
+
+        // "-12" rising above the amount and fading out
+        if (moneyAnim > 0f) {
+            nameFont.setColor(MONEY_SPENT.r, MONEY_SPENT.g, MONEY_SPENT.b, t);
+            String minus = "-" + spentAmount;
+            layout.setText(nameFont, minus);
+            nameFont.draw(batch, minus, right - layout.width, mid + nameFont.getCapHeight() + 14f + (1f - t) * MONEY_RISE);
+            nameFont.setColor(PAGE_TEXT);
         }
     }
 
-    // what the store sells, 4 across
+    // ITEMS page: what the store sells, 4 across
     private void drawGrid() {
         List<ShopItem> list = items();
         for (int i = 0; i < list.size(); i++) {
@@ -450,63 +608,86 @@ public class ShopScreen {
         batch.draw(icon, x + (slotSize() - w) / 2f, y + (slotSize() - h) / 2f, w, h);
     }
 
-    // name, description and price of the item under the cursor
-    // (or the description of a bag item when the mouse is over it)
+    // name (with the price or "IN YOUR BAG" beside it) and description of the item under the cursor,
+    // or of a bag item when the mouse is over it
     private void drawInfo() {
         float y = INFO_TOP_Y;
 
         if (items().isEmpty()) {
-            smallFont.draw(batch, "Nothing for sale yet.", INFO_X, y);
+            descFont.setColor(PAGE_TEXT);
+            descFont.draw(batch, "Nothing for sale yet.", INFO_X, y);
             return;
         }
 
+        String name, description, side;
+        Color sideColor;
         int bagHover = bagUnderMouse(mouse.x, mouse.y);
         if (bagHover != -1) {
             Item packed = gameState.bag.get(bagHover);
-            font.draw(batch, packed.name.toUpperCase(), INFO_X, y);
-            y -= font.getCapHeight() + 24f;
-            layout.setText(smallFont, packed.description, Color.WHITE, INFO_W, Align.left, true);
-            smallFont.draw(batch, layout, INFO_X, y);
-            y -= layout.height + 16f;
-            smallFont.draw(batch, "IN YOUR BAG", INFO_X, y);
-            return;
+            name = packed.name;
+            description = packed.description;
+            side = "IN YOUR BAG";
+            sideColor = PAGE_TEXT;
+        } else {
+            if (onMenu) return;
+            ShopItem item = items().get(cursor);
+            name = item.name;
+            description = item.description;
+            side = "P" + item.price;   // "P" for pesos
+            sideColor = orange;
         }
 
-        if (onMenu) return;
-        ShopItem item = items().get(cursor);
+        String upper = name.toUpperCase();
+        nameFont.setColor(PAGE_TEXT);
+        nameFont.draw(batch, upper, INFO_X, y);   // Pixel Operator Bold, bigger
+        layout.setText(nameFont, upper);
+        descFont.setColor(sideColor);
+        descFont.draw(batch, side, INFO_X + layout.width + 16f, y - 4f);
+        y -= nameFont.getCapHeight() + 18f;
 
-        font.draw(batch, item.name.toUpperCase(), INFO_X, y);
-        y -= font.getCapHeight() + 24f;
-
-        layout.setText(smallFont, item.description, Color.WHITE, INFO_W, Align.left, true);
-        smallFont.draw(batch, layout, INFO_X, y);
-        y -= layout.height + 16f;
-
-        // "P" for pesos: the pixel font has no peso sign
-        smallFont.setColor(orange);
-        smallFont.draw(batch, "PRICE: P" + item.price, INFO_X, y);
-        smallFont.setColor(Color.WHITE);
+        layout.setText(descFont, description, PAGE_TEXT, INFO_W, Align.left, true);   // Pixel Operator
+        descFont.draw(batch, layout, INFO_X, y);
     }
 
-    // BUY / LEAVE with the arrow, plus the red message
+    // {x, y, width, height} of the menu button (only EXIT, upper right)
+    private float[] buttonRect(int i) {
+        return new float[]{EXIT_X, EXIT_Y, EXIT_SIZE, EXIT_SIZE};   // 0 = EXIT, the only button
+    }
+
+    // the EXIT button (red X), darker while the mouse is on it
+    // is drawn darker. Messages above the book.
     private void drawMenu() {
-        for (int i = 0; i < menuItems.length; i++) {
-            font.setColor(onMenu && i == selected ? orange : Color.WHITE);
-            font.draw(batch, menuItems[i], MENU_X, MENU_TOP_Y - i * MENU_SPACING);
-        }
-        font.setColor(Color.WHITE);
+        int hover = menuUnderMouse(mouse.x, mouse.y);
+        float exitShade = hover == 0 ? BUTTON_DARK : 1f;
+        batch.end();
 
-        if (onMenu) {
-            float arrowW = arrow.getWidth() * ARROW_SCALE;
-            float arrowH = arrow.getHeight() * ARROW_SCALE;
-            float arrowY = MENU_TOP_Y - selected * MENU_SPACING - font.getCapHeight() / 2f - arrowH / 2f;
-            batch.draw(arrow, MENU_X - arrowW - 15f, arrowY, arrowW, arrowH);
-        }
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        shape.setProjectionMatrix(camera.combined);
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        // EXIT: red square with a white X
+        shape.setColor(BUTTON_EDGE);
+        shape.rect(EXIT_X, EXIT_Y, EXIT_SIZE, EXIT_SIZE);
+        shape.setColor(EXIT_FILL.r * exitShade, EXIT_FILL.g * exitShade, EXIT_FILL.b * exitShade, 1f);
+        shape.rect(EXIT_X + 3f, EXIT_Y + 3f, EXIT_SIZE - 6f, EXIT_SIZE - 6f);
+        float pad = EXIT_SIZE * 0.28f;
+        shape.setColor(exitShade, exitShade, exitShade, 1f);
+        shape.rectLine(EXIT_X + pad, EXIT_Y + pad, EXIT_X + EXIT_SIZE - pad, EXIT_Y + EXIT_SIZE - pad, 4f);
+        shape.rectLine(EXIT_X + pad, EXIT_Y + EXIT_SIZE - pad, EXIT_X + EXIT_SIZE - pad, EXIT_Y + pad, 4f);
+        shape.end();
 
-        if (messageTimer > 0) {
-            smallFont.setColor(messageColor);
-            smallFont.draw(batch, message, MESSAGE_X, MESSAGE_Y);
-            smallFont.setColor(Color.WHITE);
+        batch.begin();
+
+        if (swapFor != null) {
+            // the question replaces the message while choosing
+            tipFont.setColor(orange);   // 210 Hayanbunpil, like the other tips
+            String question = "Bag full! Leave which item for the " + swapFor.name + "?  [1]-[4]   [ESC] cancel";
+            KeyText.draw(batch, tipFont, question, (SCREEN_W - KeyText.width(tipFont, question, 26f)) / 2f,
+                MESSAGE_Y - tipFont.getCapHeight() / 2f, 26f);
+            tipFont.setColor(Color.WHITE);
+        } else if (messageTimer > 0) {
+            tipFont.setColor(messageColor);
+            tipFont.draw(batch, message, 0, MESSAGE_Y, SCREEN_W, Align.center, false);
+            tipFont.setColor(Color.WHITE);
         }
     }
 
@@ -533,13 +714,16 @@ public class ShopScreen {
         arrow.dispose();
         slot.dispose();
         slotSelected.dispose();
-        backpack.dispose();
-        portraitFemale.dispose();
-        portraitMale.dispose();
+        coin.dispose();
+        pixel.dispose();
         rainTex.dispose();
         rainFarTex.dispose();
         for (Texture t : icons.values()) if (t != null) t.dispose();
         font.dispose();
         smallFont.dispose();
+        nameFont.dispose();
+        descFont.dispose();
+        titleFont.dispose();
+        tipFont.dispose();
     }
 }

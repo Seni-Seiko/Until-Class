@@ -11,7 +11,7 @@ public class DaySettings {
     public enum Jeepneys {
         RUNNING,     // normal
         DELAYED,     // you wait longer for one (rain)
-        REROUTED,    // flooded roads: it drops you at a different stop, near the one you picked
+        REROUTED,    // flooded roads: only the stops in OPEN_STOPS have trips (the others are closed)
         NONE,        // no jeepney comes (drivers avoid the roads)
         SUSPENDED    // official advisory: no trips
     }
@@ -42,6 +42,26 @@ public class DaySettings {
 
     public Jeepneys getJeepneys() {
         return jeepneys;
+    }
+
+    // which jeepney stops still have trips, by their object ID in Tiled (click a stop in Tiled: "ID" in Properties).
+    // null = every stop. The other stops show "FLOODED - no trips" and can't be ridden to or from.
+    private static final int[][] OPEN_STOPS = {
+        null,
+        null,                       // Day 1
+        null,                       // Day 2
+        {1121, 1122, 1138},         // Day 3: flooded roads, only these stops are open
+        null,                       // Day 4 (no jeepneys anyway)
+        null,                       // Day 5 (suspended anyway)
+    };
+
+    // does this stop have trips today?
+    public static boolean isStopOpen(int day, int stopId) {
+        int d = Math.max(1, Math.min(day, OPEN_STOPS.length - 1));
+        int[] open = OPEN_STOPS[d];
+        if (open == null) return true;
+        for (int id : open) if (id == stopId) return true;
+        return false;
     }
 
     // settings for a day; days after the last one use the last day's settings

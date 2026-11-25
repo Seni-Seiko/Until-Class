@@ -6,15 +6,21 @@ package com.DiceGoddess.UntilClass.navigation;
 //   shop_id = for stores: the name comes from ShopCatalog if Name is empty
 public class Destination {
 
+    private final int id;       // the object ID in Tiled (-1 if unknown)
     private final String name;
     private final String type;
     private final float x, y;   // game units (already 2x like the map)
 
-    public Destination(String name, String type, float x, float y) {
+    public Destination(int id, String name, String type, float x, float y) {
+        this.id = id;
         this.name = name;
         this.type = type;
         this.x = x;
         this.y = y;
+    }
+
+    public int getId() {
+        return id;
     }
 
     public String getName() {

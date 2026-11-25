@@ -53,7 +53,7 @@ public class ShopCatalog {
             item("Flashlight", 80)
         ));
 
-        add(new Shop("sari_8", "7/11",
+        add(new Shop("sari_8", "7/11 CONVENIENCE STORE",
             item("Water", 15),
             item("Snack", 12),
             item("First Aid", 60),

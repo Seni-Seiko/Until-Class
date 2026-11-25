@@ -52,7 +52,9 @@ public class Player implements Collidable {
     // ---- getting hit by a vehicle (change these to tune it) ----
     private static final float HIT_STAMINA_LOSS = 30f;  // stamina lost per hit
     private static final float STUN_TIME = 1f;          // seconds Andrew can't move after a hit
-    private static final float SAFE_TIME = 2f;          // seconds after a hit when another hit doesn't count (he blinks)
+    private static final float BRANCH_STAMINA_LOSS = 15f; // touching the fallen branch (see branchHit)
+    private static final float BRANCH_STUN_TIME = 0.5f;
+    private static final float SAFE_TIME = 2f;         // seconds after a hit when another hit doesn't count (he blinks)
     private static final float KNOCK_SPEED = 600f;      // how hard he is pushed away (slows down to 0)
     private static final float KNOCK_TIME = 0.3f;       // how long the push lasts
     private static final float SLIP_STUN_TIME = 0.8f;   // slipping on a wet road: shorter than a car hit
@@ -103,6 +105,12 @@ public class Player implements Collidable {
     // hit by a vehicle: pushed in the direction (dirX, dirY), stunned, loses stamina, then blinks for a bit
     public void takeHit(float dirX, float dirY) {
         knockDown(dirX, dirY, KNOCK_TIME, STUN_TIME, SAFE_TIME, HIT_STAMINA_LOSS);
+        slipping = false;
+    }
+
+    // touched the fallen branch (and its wire): a small push back, a short stun and some stamina (lighter than a car)
+    public void branchHit(float dirX, float dirY) {
+        knockDown(dirX, dirY, KNOCK_TIME * 0.5f, BRANCH_STUN_TIME, SAFE_TIME, BRANCH_STAMINA_LOSS);
         slipping = false;
     }
 
@@ -380,6 +388,12 @@ public class Player implements Collidable {
     public Hitbox getHitbox() {
         return hitbox;
     }
+
+    // the body box that walls stop (the collision hitbox), in game units (reused Rectangle, don't keep it)
+    public Rectangle getBodyBounds() {
+        return bodyBounds.set(hitbox.getX(x), hitbox.getY(y), hitbox.getWidth(), hitbox.getHeight());
+    }
+    private final Rectangle bodyBounds = new Rectangle();
 
     // the feet area in game units (the same Rectangle is reused, so don't keep it)
     public Rectangle getFeetBounds() {
