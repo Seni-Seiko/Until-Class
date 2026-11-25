@@ -14,6 +14,7 @@ import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.DiceGoddess.UntilClass.world.World;
 import com.DiceGoddess.UntilClass.world.WorldChunk;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.badlogic.gdx.utils.viewport.ExtendViewport;
@@ -116,6 +117,15 @@ public class UntilClassGame extends ApplicationAdapter {
     private int[] abovePlayerLayers; // layers with drawAbove = true, drawn after the player
     private Animation<TextureRegion> walkFront, walkBack, walkRight;
     private TextureRegion frontStand, backStand, rightStand;
+    private Animation<TextureRegion> coatWalkFront, coatWalkBack, coatWalkRight;   // wearing the raincoat
+    private TextureRegion coatFrontStand, coatBackStand, coatRightStand;
+    private Animation<TextureRegion> umbWalkFront, umbWalkBack, umbWalkRight, umbWalkLeft;   // umbrella open
+    private TextureRegion umbFrontStand, umbBackStand, umbRightStand, umbLeftStand;
+    private boolean umbrellaFrame = false;                  // this frame's picture is an umbrella one
+    private static final float UMBRELLA_PAD_SIDE = 24f;     // umbrella pictures reach this far past the normal one (art pixels)...
+    private static final float UMBRELLA_PAD_BOTTOM = 6f;    // ...and this far below its feet
+    private TextureRegion eatingFrame;                      // ui/eating_1.png, while eating a snack
+    private float eatTimer = 0f;
     private TextureRegion slipFront, slipBack;          // sprites/andrew_slip.png, andrew_slip_back.png
     private static final float SLIP_SPRITE_SIZE = 80f;  // drawn this big (the normal sprite is 64)
     private ArrayList<Texture> spriteTextures = new ArrayList<>();
@@ -148,9 +158,12 @@ public class UntilClassGame extends ApplicationAdapter {
     private boolean onGoBag = false;
     private TitleMenu pauseMenu;
     private boolean paused = false;
+    private OptionsPanel optionsPanel;     // music/SFX sliders, opened from the pause menu
+    private boolean showOptions = false;
     private Texture pauseSnapshot;  // picture of the game, shown behind the pause menu
     private BitmapFont clockFont;   // pixel font for the clock beside the minimap
-    private BitmapFont objectiveFont;  // fonts/objective.ttf, for "> Get to school..." under the stamina bar
+    private BitmapFont staminaFont; // small, for the stamina number inside the bar
+    private BitmapFont objectiveFont;  // fonts/objective.ttf, for "Objective: Get to school..." under the stamina bar
     // ---- objective text (change these to move/resize it) ----
     private static final int OBJECTIVE_FONT_SIZE = 24;
     private static final float OBJECTIVE_X = 24f;          // from the left edge of the screen
@@ -162,6 +175,22 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float REMINDER_FLASH = 2f;     // it flashes for this long, then fades out
     private static final float REMINDER_BELOW = 34f;    // this far under the objective
     private final HashSet<Integer> remindersShown = new HashSet<>();
+    // ---- status icons under the objective (HURT, SOAKED) ----
+    private static final float STATUS_FROM_TOP = 170f;     // top of the first icon, from the top edge (below the reminder line)
+    private static final float STATUS_ICON_SIZE = 44f;     // hurt.png / soaked.png are 64x64, drawn this big
+    private static final float STATUS_GAP = 8f;            // between two icons
+    private static final float STATUS_KEY_H = 26f;         // key pictures in the explanation ("First Aid [F]")
+    private static final float STATUS_EXPLAIN_TIME = 5f;   // the explanation beside a new icon stays this long...
+    private static final float STATUS_FADE = 0.6f;         // ...and fades out over the last part
+    private static final String[] STATUS_NAMES = {"HURT", "SOAKED"};
+    private static final String[] STATUS_HELP = {
+        "You walk slower. Use First Aid [F] to heal.",
+        "You get tired faster. Put on a Raincoat [F] or open an Umbrella [F]."
+    };
+    private static final Color[] STATUS_COLORS = {new Color(1f, 0.35f, 0.3f, 1f), new Color(0.45f, 0.75f, 1f, 1f)};
+    private Texture[] statusIcons;                          // same order as STATUS_NAMES
+    private final boolean[] statusWasOn = new boolean[2];
+    private final float[] statusExplain = new float[2];
     private String reminderText = "";
     private float reminderTimer = 0f;
     private boolean reminderLate = false;
@@ -215,19 +244,44 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float BLOCKER_WARN_DISTANCE = 220f; // Lily says the road is blocked when this close
     private Hazards hazards;
     private NavGrid baseGrid;                               // walkable grid without today's blockers
+
+    // ---- Day 1 guided tutorial (see startDay1Tutorial) ----
+    private enum Day1Step { OFF, TO_STOP, SNACK, USE_IT, RIDE, TO_SCHOOL }
+    private Day1Step day1Step = Day1Step.OFF;
+    private static final float DAY1_NEAR = 260f;            // this close to the stop counts as "at the stop"
+    private static final float DAY1_SPARE_MINUTES = 5f;     // only used if riding isn't faster than walking
+    private Destination day1StopPlace, day1StorePlace, day1SchoolPlace;
+    private JeepneyStop day1RideTo;                          // the stop near school
+    private boolean day1Bought = false;                      // left a shop after buying, this frame
     private final ArrayList<TestWall> todaySolids = new ArrayList<>();  // walls + today's fallen branches
     private Weather weather = Weather.CLEAR;
     private Rain weatherRain;                               // rain over the game on rainy days
     private static final int RAIN_DROPS = 300;              // how many raindrops on screen in heavy rain
     private boolean wasInFlood = false;
     private int[] mapViewLayers;                            // what the minimap and full map draw (no hazard tiles)
-    private int[] mapAllLayers;                             // ...and with the Radio (hazards shown)
+    private int[] mapAllLayers;                             // ...and after the Radio was used (hazards shown)
 
     // ---- items (see ItemCatalog.java for the list, InventoryHud.java for the slots) ----
     private static final float WATER_STAMINA = 35f;
     private static final float SNACK_STAMINA = 60f;
     private static final float SNACK_EAT_TIME = 1.5f;       // you stand still this long to eat
-    private static final float FLASHLIGHT_DARKNESS = 0.45f; // with a flashlight the dark weather is this much as dark
+    private static final float FLASHLIGHT_RADIUS = 300f;   // world units: the clear circle around the player (light on or off)
+    private static final float FLASHLIGHT_SOFT_START = 0.6f; // the light starts fading at this part of the radius (1 = hard edge)
+    // flashlight OFF or not packed: black outside the circle, the day's darkness times this
+    // (Light rain 0.15 -> 0.38, Wind 0.25 -> 0.63, Heavy rain 0.3 -> 0.75, Severe 0.4 -> 0.9)...
+    private static final float NO_LIGHT_MULT = 2.5f;
+    private static final float NO_LIGHT_MAX = 0.9f;   // ...but never darker than this
+    // flashlight ON: outside the circle is just the day's usual weather tint (at most 0.4)
+    private static final float DARK_R = 0.08f, DARK_G = 0.11f, DARK_B = 0.2f;   // colour of the dark-weather layer
+    private Texture flashlightGlow;                        // soft circle: see-through middle, dark edge (made in create)
+    private final Vector3 flashlightPos = new Vector3();
+    // the hint row under the full map: [left click] Track Waypoint   [V] Go Back to Andrew
+    private static final float MAP_HINT_ICON_H = 32f;     // icons are drawn this tall (screen pixels)
+    private static final float MAP_HINT_ICON_GAP = 10f;   // icon to its words
+    private static final float MAP_HINT_PAIR_GAP = 48f;   // between the two hints
+    private Texture mouseLeftIcon, keyVIcon;
+    private final GlyphLayout hintLayout = new GlyphLayout();
+    private boolean radioHeard = false;                    // the Radio was used today: hazards show on the map
     private static final Color ITEM_GOOD = new Color(0.45f, 0.95f, 0.45f, 1f);
     private static final Color ITEM_BAD = new Color(1f, 0.4f, 0.35f, 1f);
     private InventoryHud inventory;
@@ -240,10 +294,19 @@ public class UntilClassGame extends ApplicationAdapter {
     private JeepneyScreen jeepneyScreen;
     private final ArrayList<JeepneyStop> jeepStops = new ArrayList<>();
     private float rideTimer = 0f;
+
+    // "Day N" loading screen (ui/loading_screen_dayN.png) before each day's morning cutscene
+    private static final float LOADING_TIME = 4.4f;        // seconds it stays on screen
+    private static final float LOADING_FADE = 0.3f;        // fade in / out at the start and end
+    private static final int LOADING_FRAMES = 3;           // the picture is this many frames side by side
+    private static final float LOADING_FRAME_TIME = 0.25f; // seconds per frame
+    private float loadingTimer = 0f;
+    private Texture loadingTexture;
+    private TextureRegion[] loadingFrames;
     private JeepneyStop rideTo;
     private float rideMinutes;
     private String rideMessage = "";
-    private boolean hadRadio = false;                       // to notice when the Radio is bought or used up
+    private boolean hadRadio = false;                       // radioHeard last time the GPS grid was built
     private boolean itemUsedThisFrame = false;              // for the tutorial tip "press F to use it"
     private static final float GOAL_LEAVE_DISTANCE = 400f;  // "goal: home" counts once you walked this far away...
     private static final float GOAL_REACH_DISTANCE = 150f;  // ...and came back this close
@@ -434,6 +497,7 @@ public class UntilClassGame extends ApplicationAdapter {
         baseGrid = new NavGrid(mapWidth, mapHeight, solids);
         gps = new GpsRoute(map, 2f, baseGrid);
         loadJeepneyStops();
+        logDay1Timing();
         hazards = new Hazards(map, 2f);              // floods and fallen branches, only on their days
         hazards.findDayLayers(map, 2f);              // "hazard..." tile layers: your flood/branch tiles, shown only on their days
         hazards.setDay(1);                           // hide them until the first day starts
@@ -478,6 +542,30 @@ public class UntilClassGame extends ApplicationAdapter {
         walkBack  = new Animation<>(0.15f, loadFrame("back1"), backStand, loadFrame("back2"), backStand);
         walkRight = new Animation<>(0.15f, loadFrame("right1"), loadFrame("right2"), loadFrame("right3"), rightStand);
 
+        // the same with the raincoat on
+        coatFrontStand = loadFrame("raincoat_frontstand");
+        coatBackStand  = loadFrame("raincoat_backstand");
+        coatRightStand = loadFrame("raincoat_right2");
+        coatWalkFront = new Animation<>(0.15f, loadFrame("raincoat_front1"), coatFrontStand, loadFrame("raincoat_front2"), coatFrontStand);
+        coatWalkBack  = new Animation<>(0.15f, loadFrame("raincoat_back1"), coatBackStand, loadFrame("raincoat_back2"), coatBackStand);
+        coatWalkRight = new Animation<>(0.15f, loadFrame("raincoat_right1"), loadFrame("raincoat_right2"), loadFrame("raincoat_right3"), coatRightStand);
+
+        // with the umbrella open (96x88 pictures, the boy in the same spot inside each)
+        umbFrontStand = loadFrame("umbrella_frontstand");
+        umbBackStand  = loadFrame("umbrella_backstand");
+        umbRightStand = loadFrame("umbrella_right2");
+        umbLeftStand  = loadFrame("umbrella_left2");
+        umbWalkFront = new Animation<>(0.15f, loadFrame("umbrella_front1"), umbFrontStand, loadFrame("umbrella_front2"), umbFrontStand);
+        umbWalkBack  = new Animation<>(0.15f, loadFrame("umbrella_back1"), umbBackStand, loadFrame("umbrella_back2"), umbBackStand);
+        umbWalkRight = new Animation<>(0.15f, loadFrame("umbrella_right1"), umbRightStand, loadFrame("umbrella_right3"), umbRightStand);   // 1, 2, 3, 2 like the normal walk
+        umbWalkLeft  = new Animation<>(0.15f, loadFrame("umbrella_left1"), umbLeftStand, loadFrame("umbrella_left3"), umbLeftStand);
+
+        // eating a snack
+        Texture eatTex = new Texture("ui/eating_1.png");
+        eatTex.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        spriteTextures.add(eatTex);
+        eatingFrame = new TextureRegion(eatTex);
+
 
         titleMenu = new TitleMenu();
         advisoryScreen = new AdvisoryScreen();
@@ -490,6 +578,14 @@ public class UntilClassGame extends ApplicationAdapter {
         boyIndicator = new Texture("ui/boy_map_indicator.png");
         boyIndicator.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         pauseMenu = new TitleMenu(new String[]{"RESUME GAME", "NEW GAME", "OPTIONS", "EXIT GAME"});
+        optionsPanel = new OptionsPanel(sound);
+        flashlightGlow = makeFlashlightGlow();
+        mouseLeftIcon = new Texture("ui/mouse_left_click.png");
+        mouseLeftIcon.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        keyVIcon = new Texture("ui/key_v.png");
+        keyVIcon.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        statusIcons = new Texture[]{new Texture("ui/hurt.png"), new Texture("ui/soaked.png")};
+        for (Texture t : statusIcons) t.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
 
         // clock font: same pixel font as the menu, smaller, white with a black outline
         FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal("fonts/menu.ttf"));
@@ -501,6 +597,11 @@ public class UntilClassGame extends ApplicationAdapter {
         p.minFilter = Texture.TextureFilter.Nearest;
         p.magFilter = Texture.TextureFilter.Nearest;
         clockFont = gen.generateFont(p);
+        // small font for the stamina number inside the bar
+        p.size = 14;
+        p.borderWidth = 1;
+        staminaFont = gen.generateFont(p);
+        p.borderWidth = 2;
         gen.dispose();
 
         // objective font: same white with a black outline, different typeface
@@ -675,7 +776,9 @@ public class UntilClassGame extends ApplicationAdapter {
             shopScreen.open(mi.shopId);
         } else if (mi.type.equalsIgnoreCase("jeepney")) {
             // shopId holds the stop's number in jeepStops
+            if (day1ClockHeld()) startDay1Clock();   // went for the jeepney before finishing the tutorial
             jeepneyScreen.open(jeepStops.get(Integer.parseInt(mi.shopId)), jeepStops, DaySettings.get(day).getJeepneys());
+            if (day1Step != Day1Step.OFF && day1RideTo != null) jeepneyScreen.preselect(day1RideTo);   // Day 1: the stop near school
         } else {
             Gdx.app.log("Interaction", "No action for type '" + mi.type + "'");
         }
@@ -737,6 +840,7 @@ public class UntilClassGame extends ApplicationAdapter {
         if (advisoryScreen != null) advisoryScreen.resize(width, height);
         if (goBagScreen != null) goBagScreen.resize(width, height);
         if (pauseMenu != null) pauseMenu.resize(width, height);
+        if (optionsPanel != null) optionsPanel.resize(width, height);
         if (shopScreen != null) shopScreen.resize(width, height);
         if (cutscene != null) cutscene.resize(width, height);
         if (resultsScreen != null) resultsScreen.resize(width, height);
@@ -768,6 +872,14 @@ public class UntilClassGame extends ApplicationAdapter {
             return;
         }
 
+        // "Day N" loading screen before each day, then the morning cutscene
+        if (loadingTimer > 0f) {
+            loadingTimer -= delta;
+            drawLoadingScreen();
+            if (loadingTimer <= 0f) playStory("day" + day + "_morning", StoryStep.MORNING);
+            return;
+        }
+
         // story cutscene (the clock is stopped while it plays)
         if (inCutscene) {
             if (!cutscene.render(delta)) return;
@@ -795,14 +907,11 @@ public class UntilClassGame extends ApplicationAdapter {
 
         // weather advisory screen
         if (onAdvisory) {
-            int choice = advisoryScreen.render(delta);
-            if (choice == 0) {                       // PREPARE GO-BAG: show the go-bag screen
+            sound.requestLoop(LoopSound.ADVISORY);   // loops while the advisory is up, fades out after
+            if (advisoryScreen.render(delta)) {     // clicked anywhere: on to the go-bag screen
+                sound.play(SoundEffect.BUTTON_PRESS);
                 onAdvisory = false;
                 onGoBag = true;
-            }
-            if (choice == 1) {                       // BACK to the title
-                onAdvisory = false;
-                onTitle = true;
             }
             return;
         }
@@ -832,13 +941,24 @@ public class UntilClassGame extends ApplicationAdapter {
         // pause menu: the game is frozen while it is open
         if (paused) {
             sound.requestLoop(LoopSound.MENU_MUSIC);   // music while the pause menu is open
+            if (showOptions) {
+                // the pause menu stays drawn behind the Options window, but ignores input
+                pauseMenu.render(delta, false);
+                if (optionsPanel.render(delta)) showOptions = false;
+                return;
+            }
             int choice = pauseMenu.render(delta);
+            if (choice == 2) {                       // OPTIONS: music and SFX sliders
+                sound.play(SoundEffect.BUTTON_PRESS);
+                optionsPanel.open();
+                showOptions = true;
+                return;
+            }
             if (choice == 0 || Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) paused = false; // RESUME GAME
             if (choice == 1) {                       // NEW GAME: start over from the Day 1 morning
                 paused = false;
                 newGame();
             }
-            // choice 2 is OPTIONS: nothing there yet
             if (choice == 3) Gdx.app.exit();         // EXIT GAME
             return;
         }
@@ -846,7 +966,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
         // the clock stops while the full map is open, shopping, or reading a dialogue
         // (the player and the cars are frozen then too)
-        if (!showFullMap && !overlayOpen() && !dialogueManager.isActive()) {
+        if (!showFullMap && !overlayOpen() && !dialogueManager.isActive() && !day1ClockHeld()) {
             timeManager.update(delta);
             if (reminderTimer > 0f) reminderTimer -= delta;
         }
@@ -882,18 +1002,8 @@ public class UntilClassGame extends ApplicationAdapter {
         }
 
         if (Gdx.input.isKeyJustPressed(Input.Keys.M)) {
-            showFullMap = !showFullMap;
-
-            if (showFullMap) {
-                mapCamera.position.set(
-                    player.getCoreX(),
-                    player.getCoreY(),
-                    0
-                );
-
-                mapCamera.zoom = 3f;
-                mapCamera.update();
-            }
+            if (showFullMap) showFullMap = false;
+            else openFullMap();
         }
 
         if (Gdx.input.isKeyJustPressed(Input.Keys.F11)) {
@@ -994,7 +1104,10 @@ public class UntilClassGame extends ApplicationAdapter {
         if (shopWasOpen) {
             shopScreen.update(delta);  // player is frozen while shopping; E or Esc closes it
             // just left the shop after buying something: Lily's "buy" line
-            if (!shopScreen.isOpen() && shopScreen.boughtThisVisit()) talkEvent("buy");
+            if (!shopScreen.isOpen() && shopScreen.boughtThisVisit()) {
+                talkEvent("buy");
+                day1Bought = true;   // for the Day 1 tutorial ("now use it")
+            }
         } else if (jeepWasOpen) {
             if (jeepneyScreen.update(delta) == JeepneyScreen.RIDE) startRide();
         } else if (dialogueManager.isActive()) {
@@ -1149,13 +1262,27 @@ public class UntilClassGame extends ApplicationAdapter {
         TextureRegion frame;
         boolean flip = false;
 
-        if (facingX != 0) {
-            frame = moving ? walkRight.getKeyFrame(stateTime, true) : rightStand;
+        // umbrella open (F on it): the umbrella sprites (own left pictures, so no flipping).
+        // Otherwise wearing the raincoat (F on it): the raincoat sprites. Otherwise the normal ones.
+        boolean coat = raincoatOn();
+        umbrellaFrame = umbrellaOn();
+        if (umbrellaFrame) {
+            if (facingX > 0) {
+                frame = moving ? umbWalkRight.getKeyFrame(stateTime, true) : umbRightStand;
+            } else if (facingX < 0) {
+                frame = moving ? umbWalkLeft.getKeyFrame(stateTime, true) : umbLeftStand;
+            } else if (facingY > 0) {
+                frame = moving ? umbWalkBack.getKeyFrame(stateTime, true) : umbBackStand;
+            } else {
+                frame = moving ? umbWalkFront.getKeyFrame(stateTime, true) : umbFrontStand;
+            }
+        } else if (facingX != 0) {
+            frame = moving ? (coat ? coatWalkRight : walkRight).getKeyFrame(stateTime, true) : (coat ? coatRightStand : rightStand);
             flip = facingX < 0;
         } else if (facingY > 0) {
-            frame = moving ? walkBack.getKeyFrame(stateTime, true) : backStand;
+            frame = moving ? (coat ? coatWalkBack : walkBack).getKeyFrame(stateTime, true) : (coat ? coatBackStand : backStand);
         } else {
-            frame = moving ? walkFront.getKeyFrame(stateTime, true) : frontStand;
+            frame = moving ? (coat ? coatWalkFront : walkFront).getKeyFrame(stateTime, true) : (coat ? coatFrontStand : frontStand);
         }
 
         batch.setProjectionMatrix(camera.combined);
@@ -1179,7 +1306,18 @@ public class UntilClassGame extends ApplicationAdapter {
             float left = player.getCoreX() - s / 2f;
             batch.draw(slip, slipFlip ? left + s : left, player.getY() - 16, slipFlip ? -s : s, s);
         } else if (!blinkHidden) {
-            batch.draw(frame, player.getX() - 16 + (flip ? 64 : 0), player.getY() - 16, flip ? -64 : 64, 64);
+            if (eatTimer > 0f) {
+                // eating a snack: the eating picture until it is done (same size and place as the normal one)
+                batch.draw(eatingFrame, player.getX() - 16, player.getY() - 16, 64, 64);
+            } else if (umbrellaFrame) {
+                // umbrella pictures are bigger (96x88) with the boy in the same spot inside, so they are drawn
+                // reaching UMBRELLA_PAD_* art pixels past the normal 48x64 picture (same scale: 64/48 wide, 1 tall)
+                float sx = 64f / 48f;
+                batch.draw(frame, player.getX() - 16 - UMBRELLA_PAD_SIDE * sx, player.getY() - 16 - UMBRELLA_PAD_BOTTOM,
+                    frame.getRegionWidth() * sx, frame.getRegionHeight());
+            } else {
+                batch.draw(frame, player.getX() - 16 + (flip ? 64 : 0), player.getY() - 16, flip ? -64 : 64, 64);
+            }
         }
         if (!lilyBehind) lily.draw(batch);
         if (playerInWater) {
@@ -1260,6 +1398,7 @@ public class UntilClassGame extends ApplicationAdapter {
         if (!showFullMap) {
             drawClock();
             drawObjective();
+            drawStatuses(delta);
         }
         drawInteractionPrompt();
         drawDialogueOverlay();
@@ -1269,6 +1408,7 @@ public class UntilClassGame extends ApplicationAdapter {
         }
 
         staminaBar.draw(batch, shape, player);
+        staminaBar.drawNumber(batch, staminaFont, player);   // "73.4 / 100" on the bar (for testing balance)
         drawMoney();   // always next to the stamina bar, like the bar itself
         if (!showFullMap && !overlayOpen()) {
             inventory.update(delta);
@@ -1277,6 +1417,8 @@ public class UntilClassGame extends ApplicationAdapter {
 
         // tutorial hint and pop-up lines (they keep running while you walk; hidden behind the map/shop)
         if (!showFullMap && !overlayOpen()) mapTalk.update(delta);   // paused while hidden, so no line is missed
+        if (day1Step != Day1Step.OFF) updateDay1(day1Bought);
+        day1Bought = false;
         tutorial.update(delta, player, showFullMap, overlayOpen(), itemUsedThisFrame);
         itemUsedThisFrame = false;
         if (!showFullMap && !overlayOpen()) {
@@ -1427,6 +1569,178 @@ public class UntilClassGame extends ApplicationAdapter {
         lily.placeNextTo(player.getX(), player.getY());
         gps.refresh(player.getCoreX(), player.getCoreY());
         talkEvent("jeepney");
+        if (day1Step != Day1Step.OFF) day1ToSchool();
+    }
+
+    // ---- Day 1 guided tutorial ----
+    // The clock waits at 6:00 while the player learns: walk to the jeepney stop (WASD, SHIFT, M tips),
+    // Lily asks for a snack at the store beside it (E tip), use it (F tip). Then the clock jumps ahead and
+    // starts ("Look at the time!"), and the objective is to ride the jeepney to the stop near school.
+    // The stop, the store and the school stop are picked from the map: the stop closest to the Day 1 spawn,
+    // the store closest to that stop, and the stop closest to school.
+
+    // picks the Day 1 stop (closest to x, y), the store beside it, the school and the stop near school.
+    // false if the map has no stops or no school.
+    private boolean pickDay1Places(float x, float y) {
+        Destination school = null;
+        for (Destination d : gps.getDestinations()) {
+            if (d.getType().equals("school")) school = d;
+        }
+        day1StopPlace = closestDestination("jeepney", x, y);
+        if (day1StopPlace == null || school == null) return false;
+        day1StorePlace = closestDestination("store", day1StopPlace.getX(), day1StopPlace.getY());
+        Destination schoolStop = closestDestination("jeepney", school.getX(), school.getY());
+        day1SchoolPlace = school;
+        day1RideTo = null;
+        for (JeepneyStop s : jeepStops) {
+            if (s.getX() == schoolStop.getX() && s.getY() == schoolStop.getY()) day1RideTo = s;
+        }
+        return true;
+    }
+
+    // game minutes to school from (px, py): {walking all the way, walking to the Day 1 stop + riding + walking}
+    // (ride = MAX_VALUE if there is no ride)
+    private float[] day1Minutes(float px, float py) {
+        float walk = pathLength(px, py, day1SchoolPlace.getX(), day1SchoolPlace.getY()) / WALK_SPEED;
+        float ride = Float.MAX_VALUE;
+        JeepneyStop from = null;
+        for (JeepneyStop s : jeepStops) {
+            if (s.getX() == day1StopPlace.getX() && s.getY() == day1StopPlace.getY()) from = s;
+        }
+        if (from != null && day1RideTo != null && from != day1RideTo) {
+            ride = pathLength(px, py, from.getX(), from.getY()) / WALK_SPEED
+                + JeepneyScreen.rideMinutes(from.distanceTo(day1RideTo), DaySettings.get(1).getJeepneys())
+                + pathLength(day1RideTo.getX(), day1RideTo.getY(), day1SchoolPlace.getX(), day1SchoolPlace.getY()) / WALK_SPEED;
+        }
+        return new float[]{walk, ride};
+    }
+
+    // at start-up: writes the Day 1 route times to the log, to check that riding really saves time
+    private void logDay1Timing() {
+        float[] spawn = spawnFor(1);
+        if (!pickDay1Places(spawn[0] + 16f, spawn[1] + 16f)) return;
+        float[] fromStop = day1Minutes(day1StopPlace.getX(), day1StopPlace.getY());
+        Gdx.app.log("Day1", String.format("stop at %.0f,%.0f  store %s  ride to %s",
+            day1StopPlace.getX(), day1StopPlace.getY(),
+            day1StorePlace == null ? "none" : day1StorePlace.getName(),
+            day1RideTo == null ? "none" : day1RideTo.getName()));
+        Gdx.app.log("Day1", String.format("from the stop: walking %.1f min, riding %.1f min",
+            fromStop[0], fromStop[1] == Float.MAX_VALUE ? -1f : fromStop[1]));
+    }
+
+    private void startDay1Tutorial() {
+        if (!pickDay1Places(player.getCoreX(), player.getCoreY())) {   // map without stops: just the normal tips
+            tutorial.start(player);
+            return;
+        }
+
+        day1Step = Day1Step.TO_STOP;
+        objective = "Walk to the jeepney stop";
+        trackOnly(day1StopPlace);
+        tutorial.start(player);
+    }
+
+    // every frame of Day 1 gameplay: moves the tutorial on when the player has done each part
+    private void updateDay1(boolean boughtJustNow) {
+        switch (day1Step) {
+            case TO_STOP:
+                // at the stop (and the move / run / map tips are done): Lily wants a snack
+                if (tutorial.basicsDone() && near(day1StopPlace, DAY1_NEAR)) {
+                    day1Step = Day1Step.SNACK;
+                    talkPlayed.add("day1_map_store");   // the snack lines replace the usual store lines today
+                    talkEvent("snack");
+                    if (day1StorePlace != null) {
+                        objective = "Buy a snack at the store";
+                        trackOnly(day1StorePlace);
+                        tutorial.showShop();
+                    } else {
+                        startDay1Clock();
+                    }
+                }
+                break;
+            case SNACK:
+                if (boughtJustNow) {                       // bought something: now use it
+                    day1Step = Day1Step.USE_IT;
+                    objective = "Use your snack";
+                    tutorial.showUse();
+                } else if (!tutorial.isShowing() && !overlayOpen()) {
+                    startDay1Clock();                      // left without buying, or the tip gave up
+                }
+                break;
+            case USE_IT:
+                if (itemUsedThisFrame || !tutorial.isShowing()) startDay1Clock();
+                break;
+            default:
+                break;
+        }
+    }
+
+    // the clock is held at 6:00 until the player has learned the basics
+    private boolean day1ClockHeld() {
+        return day1Step == Day1Step.TO_STOP || day1Step == Day1Step.SNACK || day1Step == Day1Step.USE_IT;
+    }
+
+    // the clock jumps ahead and starts. It is set so that riding the jeepney from the stop gets to school
+    // on time but walking all the way is late (worked out from the real walking routes on the map).
+    private void startDay1Clock() {
+        day1Step = Day1Step.RIDE;
+        float now = timeManager.getCurrentTime();
+        float[] minutes = day1Minutes(player.getCoreX(), player.getCoreY());
+        float walk = minutes[0], ride = minutes[1];
+        // minutes left when the clock starts: halfway between riding and walking, so riding is on time
+        // and walking is late; if riding isn't faster on this map, just enough for the ride plus a little
+        float left = ride < walk ? (ride + walk) / 2f : Math.min(ride, walk) + DAY1_SPARE_MINUTES;
+        float startAt = timeManager.getDeadline() - left;
+        if (startAt > now) timeManager.addMinutes(startAt - now);
+        Gdx.app.log("Day1", String.format("walk %.1f min, ride %.1f min -> the clock starts with %.1f min left",
+            walk, ride == Float.MAX_VALUE ? -1f : ride, timeManager.getDeadline() - timeManager.getCurrentTime()));
+
+        talkEvent("clock");
+        reminderText = "The clock is running!";
+        reminderLate = false;
+        reminderTimer = REMINDER_TIME;
+        sound.play(SoundEffect.TIME_LEFT);
+        objective = "Ride the jeepney: press [E] at the stop";
+        trackOnly(day1StopPlace);
+    }
+
+    // got off the jeepney: last part, walk to school
+    private void day1ToSchool() {
+        day1Step = Day1Step.TO_SCHOOL;
+        objective = "Get to school before class starts";
+        if (day1SchoolPlace != null) trackOnly(day1SchoolPlace);
+    }
+
+    private void trackOnly(Destination d) {
+        gps.clear();
+        gps.toggle(d, player.getCoreX(), player.getCoreY());
+    }
+
+    private boolean near(Destination d, float distance) {
+        return d != null && com.badlogic.gdx.math.Vector2.dst(player.getCoreX(), player.getCoreY(), d.getX(), d.getY()) < distance;
+    }
+
+    private Destination closestDestination(String type, float x, float y) {
+        Destination best = null;
+        float bestDist = Float.MAX_VALUE;
+        for (Destination d : gps.getDestinations()) {
+            if (!d.getType().equals(type)) continue;
+            float dist = com.badlogic.gdx.math.Vector2.dst(x, y, d.getX(), d.getY());
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = d;
+            }
+        }
+        return best;
+    }
+
+    // length of the walking route between two points (game units); straight line if there is no route
+    private float pathLength(float fromX, float fromY, float toX, float toY) {
+        java.util.List<com.badlogic.gdx.math.Vector2> path = baseGrid.findPath(fromX, fromY, toX, toY);
+        if (path.isEmpty()) return com.badlogic.gdx.math.Vector2.dst(fromX, fromY, toX, toY);
+        float length = com.badlogic.gdx.math.Vector2.dst(fromX, fromY, path.get(0).x, path.get(0).y);
+        for (int i = 1; i < path.size(); i++) length += path.get(i - 1).dst(path.get(i));
+        return length;
     }
 
     private void drawRide() {
@@ -1448,8 +1762,9 @@ public class UntilClassGame extends ApplicationAdapter {
 
     // ---- items ----
 
-    // picking/using slots, and the items that work by themselves (umbrella, raincoat, radio, flashlight)
+    // picking/using slots, and the items that work by themselves (umbrella, raincoat)
     private void updateItems(float delta) {
+        if (eatTimer > 0f) eatTimer -= delta;   // eating picture shows until this runs out
         int use = inventory.handleInput(frameScroll, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         if (use >= 0) {
             useItem(use);
@@ -1458,17 +1773,46 @@ public class UntilClassGame extends ApplicationAdapter {
 
         // soaked: rain without a raincoat, or with only an umbrella in the wind (it flips inside out)
         boolean raining = weather.getRain() > 0f;
-        boolean raincoat = gameState.has(ItemCatalog.RAINCOAT);
-        boolean umbrellaWorks = gameState.has(ItemCatalog.UMBRELLA) && !weather.isWindy();
+        boolean raincoat = raincoatOn();   // only helps while worn (F on it)
+        boolean umbrellaWorks = umbrellaOn() && !weather.isWindy();   // only while open (F on it), and not in wind
         player.setSoaked(raining && !raincoat && !umbrellaWorks);
         if (raining && raincoat) gameState.itemsHelped.add(ItemCatalog.RAINCOAT);
         else if (raining && umbrellaWorks) gameState.itemsHelped.add(ItemCatalog.UMBRELLA);
-        if (raining && weather.isWindy() && gameState.has(ItemCatalog.UMBRELLA) && !raincoat) talkEvent("umbrella");
+        if (raining && weather.isWindy() && umbrellaOn() && !raincoat) talkEvent("umbrella");
 
-        if (gameState.has(ItemCatalog.RADIO) && hazards.hasDangerToday()) gameState.itemsHelped.add(ItemCatalog.RADIO);
-        if (gameState.has(ItemCatalog.FLASHLIGHT) && weather.getDarkness() > 0.2f) gameState.itemsHelped.add(ItemCatalog.FLASHLIGHT);
+        if (flashlightOn() && weather.getDarkness() > 0.2f) gameState.itemsHelped.add(ItemCatalog.FLASHLIGHT);
 
-        updateGpsGrid();   // only does something when the Radio was just bought (or lost)
+        updateGpsGrid();   // only does something right after the Radio was used
+    }
+
+    // is a Flashlight in the bag switched on?
+    private boolean flashlightOn() {
+        return itemOn(ItemCatalog.FLASHLIGHT);
+    }
+
+    // is Andrew wearing a Raincoat from the bag?
+    private boolean raincoatOn() {
+        return itemOn(ItemCatalog.RAINCOAT);
+    }
+
+    // is Andrew holding an open Umbrella from the bag?
+    private boolean umbrellaOn() {
+        return itemOn(ItemCatalog.UMBRELLA);
+    }
+
+    private boolean itemOn(String name) {
+        for (Item item : gameState.bag) {
+            if (item.name.equals(name) && item.on) return true;
+        }
+        return false;
+    }
+
+    // opens the full map (M), centred on the player
+    private void openFullMap() {
+        showFullMap = true;
+        mapCamera.position.set(player.getCoreX(), player.getCoreY(), 0);
+        mapCamera.zoom = 3f;
+        mapCamera.update();
     }
 
     // F (or the slot number again) on a slot
@@ -1489,6 +1833,7 @@ public class UntilClassGame extends ApplicationAdapter {
             case ItemCatalog.SNACK:
                 player.addStamina(SNACK_STAMINA);
                 player.freeze(SNACK_EAT_TIME);
+                eatTimer = SNACK_EAT_TIME;   // shows the eating picture meanwhile
                 gameState.bag.remove(slot);
                 gameState.itemsHelped.add(item.name);
                 sound.play(SoundEffect.USED_ITEM);
@@ -1505,15 +1850,46 @@ public class UntilClassGame extends ApplicationAdapter {
                 sound.play(SoundEffect.USED_ITEM);
                 inventory.showMessage("Treated! Walking normally again.", ITEM_GOOD);
                 break;
+            case ItemCatalog.FLASHLIGHT:
+                item.on = !item.on;
+                sound.play(SoundEffect.FLASHLIGHT);
+                inventory.showMessage(item.on ? "Flashlight on" : "Flashlight off", Color.WHITE);
+                break;
+            case ItemCatalog.UMBRELLA:
+                item.on = !item.on;
+                sound.play(SoundEffect.USED_ITEM);
+                inventory.showMessage(item.on ? (weather.isWindy() ? "Umbrella open... the wind is too strong!" : "Umbrella open: you stay dry")
+                    : "Umbrella closed", item.on && weather.isWindy() ? ITEM_BAD : Color.WHITE);
+                break;
+            case ItemCatalog.RAINCOAT:
+                item.on = !item.on;
+                sound.play(SoundEffect.USED_ITEM);
+                inventory.showMessage(item.on ? "Raincoat on: you stay dry" : "Raincoat off", Color.WHITE);
+                break;
+            case ItemCatalog.RADIO:
+                // weather news: every flood and blocked road shows on the map for the rest of the day,
+                // and the GPS goes around the floods too. The Radio is used up.
+                radioHeard = true;
+                gameState.bag.remove(slot);
+                sound.play(SoundEffect.USED_ITEM);
+                if (hazards.hasDangerToday()) {
+                    gameState.itemsHelped.add(item.name);
+                    inventory.showMessage("Radio: floods and blocked roads are on your map!", ITEM_GOOD);
+                } else {
+                    inventory.showMessage("Radio: no floods or blocked roads reported today.", Color.WHITE);
+                }
+                updateGpsGrid();
+                openFullMap();
+                break;
             default:
                 inventory.showMessage(item.name + " works by itself while it's in your bag.", Color.WHITE);
         }
     }
 
-    // today's GPS grid: around fallen branches always, and around floods too if you carry the Radio.
-    // Rebuilt only when the Radio comes or goes (it takes a moment).
+    // today's GPS grid: around fallen branches always, and around floods too once the Radio was used.
+    // Rebuilt only when that changes (it takes a moment).
     private void updateGpsGrid() {
-        boolean radio = gameState.has(ItemCatalog.RADIO);
+        boolean radio = radioHeard;
         if (radio == hadRadio) return;
         hadRadio = radio;
         NavGrid todayGrid = baseGrid.copy();
@@ -1560,12 +1936,16 @@ public class UntilClassGame extends ApplicationAdapter {
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shape.setProjectionMatrix(new com.badlogic.gdx.math.Matrix4().setToOrtho2D(0, 0, w, h));
         if (weather.getDarkness() > 0f) {
-            shape.begin(ShapeRenderer.ShapeType.Filled);
             float dark = weather.getDarkness();
-            if (gameState.has(ItemCatalog.FLASHLIGHT)) dark *= FLASHLIGHT_DARKNESS;   // the flashlight helps you see
-            shape.setColor(0.08f, 0.11f, 0.2f, dark);
-            shape.rect(0, 0, w, h);
-            shape.end();
+            if (flashlightOn()) {
+                // flashlight ON: normal colours around the player, the usual weather tint everywhere else
+                drawFlashlight(dark, DARK_R, DARK_G, DARK_B, w, h);
+            } else {
+                // flashlight OFF (or none packed): you still see around yourself, but further out
+                // it goes thick black, so the edges of the screen are hard to make out
+                float outside = Math.min(NO_LIGHT_MAX, dark * NO_LIGHT_MULT);
+                drawFlashlight(outside, 0f, 0f, 0f, w, h);
+            }
         }
         if (weather.getRain() > 0f) {
             if (!showFullMap && !overlayOpen()) weatherRain.update(delta);
@@ -1574,6 +1954,60 @@ public class UntilClassGame extends ApplicationAdapter {
             shape.end();
         }
         Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    // a dark layer (colour r0,g0,b0, see-through amount dark) with a soft clear circle around the player:
+    // the circle picture over the player,
+    // and plain dark rectangles over the rest of the screen
+    private void drawFlashlight(float dark, float r0, float g0, float b0, float w, float h) {
+        // the player's middle and the light's size in screen pixels
+        flashlightPos.set(player.getCoreX() + FLASHLIGHT_RADIUS, player.getCoreY(), 0);
+        viewport.project(flashlightPos);
+        float edgeX = flashlightPos.x;
+        flashlightPos.set(player.getCoreX(), player.getCoreY(), 0);
+        viewport.project(flashlightPos);
+        float cx = flashlightPos.x, cy = flashlightPos.y;
+        float r = Math.abs(edgeX - cx);
+        float left = cx - r, right = cx + r, bottom = cy - r, top = cy + r;
+
+        com.badlogic.gdx.math.Matrix4 oldProjection = batch.getProjectionMatrix().cpy();
+        batch.getProjectionMatrix().setToOrtho2D(0, 0, w, h);
+        batch.begin();
+        batch.setColor(r0, g0, b0, dark);
+        batch.draw(flashlightGlow, left, bottom, r * 2f, r * 2f);
+        batch.setColor(Color.WHITE);
+        batch.end();
+        batch.setProjectionMatrix(oldProjection);
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);   // batch.end() turned blending off
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        shape.setColor(r0, g0, b0, dark);
+        shape.rect(0, top, w, Math.max(0f, h - top));            // above the circle
+        shape.rect(0, 0, w, Math.max(0f, bottom));               // below
+        shape.rect(0, bottom, Math.max(0f, left), r * 2f);       // left
+        shape.rect(right, bottom, Math.max(0f, w - right), r * 2f); // right
+        shape.end();
+    }
+
+    // white picture whose see-through amount makes the flashlight circle:
+    // fully clear in the middle, fading to solid at the edge (tinted dark when drawn)
+    private Texture makeFlashlightGlow() {
+        int size = 256;
+        Pixmap pix = new Pixmap(size, size, Pixmap.Format.RGBA8888);
+        pix.setBlending(Pixmap.Blending.None);
+        float half = size / 2f;
+        for (int x = 0; x < size; x++) {
+            for (int y = 0; y < size; y++) {
+                float d = (float) Math.sqrt((x + 0.5f - half) * (x + 0.5f - half) + (y + 0.5f - half) * (y + 0.5f - half)) / half;
+                float t = MathUtils.clamp((d - FLASHLIGHT_SOFT_START) / (1f - FLASHLIGHT_SOFT_START), 0f, 1f);
+                float alpha = t * t * (3f - 2f * t);   // smooth fade
+                pix.drawPixel(x, y, Color.rgba8888(1f, 1f, 1f, alpha));
+            }
+        }
+        Texture t = new Texture(pix);
+        t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        pix.dispose();
+        return t;
     }
 
     // a vehicle hit the player: sound, shake, and the player is pushed out sideways from the road
@@ -1657,7 +2091,8 @@ public class UntilClassGame extends ApplicationAdapter {
         todaySolids.clear();
         todaySolids.addAll(solids);
         todaySolids.addAll(hazards.getTodayWalls());          // fallen branches can't be walked through
-        hadRadio = !gameState.has(ItemCatalog.RADIO);         // forces updateGpsGrid() to run
+        radioHeard = false;                                   // a new day needs new weather news
+        hadRadio = !radioHeard;                               // forces updateGpsGrid() to run
         updateGpsGrid();
         wasInFlood = false;
 
@@ -1674,13 +2109,65 @@ public class UntilClassGame extends ApplicationAdapter {
         talkPlayed.clear();
         gps.clear();
         remindersShown.clear();
+        day1Step = Day1Step.OFF;   // the guided tutorial starts again only on Day 1 (when gameplay begins)
+        tutorial.stop();
         reminderTimer = 0f;
         goalPlace = null;
         goalScene = null;
         goalArmed = false;
         advisoryScreen.setDay(newDay);
 
-        playStory("day" + newDay + "_morning", StoryStep.MORNING);
+        // the "Day N" loading screen first; render() starts the morning cutscene when it is over
+        loadLoadingPicture(newDay);
+        loadingTimer = LOADING_TIME;
+    }
+
+    // ---- "Day N" loading screen ----
+
+    // ui/loading_screen_dayN.png, cut into its frames (null if that day has no picture yet)
+    private void loadLoadingPicture(int forDay) {
+        if (loadingTexture != null) loadingTexture.dispose();
+        loadingTexture = null;
+        loadingFrames = null;
+        String path = "ui/loading_screen_day" + forDay + ".png";
+        if (!Gdx.files.internal(path).exists()) {
+            Gdx.app.log("Loading", "no " + path + " yet, showing plain text instead");
+            return;
+        }
+        loadingTexture = new Texture(path);
+        loadingTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        int frameW = loadingTexture.getWidth() / LOADING_FRAMES;
+        loadingFrames = new TextureRegion[LOADING_FRAMES];
+        for (int i = 0; i < LOADING_FRAMES; i++) {
+            loadingFrames[i] = new TextureRegion(loadingTexture, i * frameW, 0, frameW, loadingTexture.getHeight());
+        }
+    }
+
+    private void drawLoadingScreen() {
+        float w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
+        ScreenUtils.clear(0f, 0f, 0f, 1f);
+        batch.getProjectionMatrix().setToOrtho2D(0, 0, w, h);
+
+        // fades in from black at the start and out to black at the end
+        float shown = LOADING_TIME - loadingTimer;
+        float alpha = MathUtils.clamp(Math.min(shown, loadingTimer) / LOADING_FADE, 0f, 1f);
+
+        batch.begin();
+        if (loadingFrames != null) {
+            TextureRegion frame = loadingFrames[(int) (shown / LOADING_FRAME_TIME) % LOADING_FRAMES];
+            // fill the whole window without stretching (cuts a little off the top and bottom on wide windows)
+            float scale = Math.max(w / frame.getRegionWidth(), h / frame.getRegionHeight());
+            float fw = frame.getRegionWidth() * scale, fh = frame.getRegionHeight() * scale;
+            batch.setColor(1f, 1f, 1f, alpha);
+            batch.draw(frame, (w - fw) / 2f, (h - fh) / 2f, fw, fh);
+            batch.setColor(Color.WHITE);
+        } else {
+            // no picture for this day yet: plain "DAY N"
+            objectiveFont.setColor(1f, 1f, 1f, alpha);
+            objectiveFont.draw(batch, "DAY " + day, 0, h / 2f + 10f, w, Align.center, false);
+            objectiveFont.setColor(Color.WHITE);
+        }
+        batch.end();
     }
 
     private float[] spawnFor(int forDay) {
@@ -1710,6 +2197,7 @@ public class UntilClassGame extends ApplicationAdapter {
         tutorial.stop();
         if (cutscene.has(scene)) {
             cutscene.play(scene);
+            if (scene.equals("day1_morning")) cutscene.showContinueHint();   // the very first lines of the game
             inCutscene = true;
         } else {
             afterStory(step);
@@ -1721,10 +2209,11 @@ public class UntilClassGame extends ApplicationAdapter {
         switch (step) {
             case MORNING:
                 onAdvisory = true;                                    // advisory, then go-bag
+                advisoryScreen.open();
                 break;
             case LEAVE:                                               // play!
                 talkEvent("start");
-                if (day == 1) tutorial.start(player);
+                if (day == 1) startDay1Tutorial();                    // guided tutorial, clock held at 6:00
                 break;
             case SCHOOL:                                              // results, then the evening
                 onResults = true;
@@ -1764,7 +2253,11 @@ public class UntilClassGame extends ApplicationAdapter {
         batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
         batch.begin();
         if (!objective.isEmpty()) {
-            objectiveFont.draw(batch, "> " + objective, OBJECTIVE_X, screenHeight - OBJECTIVE_FROM_TOP);
+            // already late (and the goal is school, not home): the plan doesn't matter anymore, just get there
+            boolean lateForSchool = timeManager.isLate() && !"home".equals(goalPlace) && !arrivalTriggered;
+            String shown = lateForSchool ? "Get to school" : objective;
+            KeyText.draw(batch, objectiveFont, "Objective: " + shown, OBJECTIVE_X,
+                screenHeight - OBJECTIVE_FROM_TOP - objectiveFont.getCapHeight() / 2f, 26f);   // [E] etc. as key pictures
         }
 
         // time reminder: flashes, then fades out
@@ -1826,19 +2319,44 @@ public class UntilClassGame extends ApplicationAdapter {
         float textY = staminaBar.getY() + staminaBar.getHeight() / 2f + objectiveFont.getCapHeight() / 2f;
         com.badlogic.gdx.graphics.g2d.GlyphLayout amountLayout = new com.badlogic.gdx.graphics.g2d.GlyphLayout(objectiveFont, amount);
         objectiveFont.draw(batch, amount, x + size + MONEY_TEXT_GAP, textY);
+        batch.end();
+    }
 
-        // statuses after the money: HURT (red) and SOAKED (blue), so you know why you're slow or tired
-        float statusX = x + size + MONEY_TEXT_GAP + amountLayout.width + 24f;
-        if (player.isHurt()) {
-            objectiveFont.setColor(1f, 0.35f, 0.3f, 1f);
-            objectiveFont.draw(batch, "HURT", statusX, textY);
-            statusX += new com.badlogic.gdx.graphics.g2d.GlyphLayout(objectiveFont, "HURT").width + 16f;
+    // status icons on the left, one under the other, under the objective (and its reminder line):
+    // ui/hurt.png and ui/soaked.png. When a status starts, a short "what it is / how to fix it" line
+    // shows beside its icon for a few seconds, then only the icon stays.
+    private void drawStatuses(float delta) {
+        boolean[] active = {player.isHurt(), player.isSoaked()};
+        float screenWidth = Gdx.graphics.getWidth();
+        float screenHeight = Gdx.graphics.getHeight();
+        batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
+        batch.begin();
+        float top = screenHeight - STATUS_FROM_TOP;   // top of the next icon
+        for (int i = 0; i < active.length; i++) {
+            if (active[i] && !statusWasOn[i]) statusExplain[i] = STATUS_EXPLAIN_TIME;   // just started
+            statusWasOn[i] = active[i];
+            if (!active[i]) {
+                statusExplain[i] = 0f;
+                continue;
+            }
+            if (statusExplain[i] > 0f) statusExplain[i] = Math.max(0f, statusExplain[i] - delta);
+
+            float y = top - STATUS_ICON_SIZE;
+            batch.draw(statusIcons[i], OBJECTIVE_X, y, STATUS_ICON_SIZE, STATUS_ICON_SIZE);
+            if (statusExplain[i] > 0f) {
+                float alpha = Math.min(1f, statusExplain[i] / STATUS_FADE);   // fades out at the end
+                float textX = OBJECTIVE_X + STATUS_ICON_SIZE + 10f;
+                float textY = y + STATUS_ICON_SIZE / 2f + objectiveFont.getCapHeight() / 2f;
+                Color c = STATUS_COLORS[i];
+                objectiveFont.setColor(c.r, c.g, c.b, alpha);
+                objectiveFont.draw(batch, STATUS_NAMES[i], textX, textY);
+                hintLayout.setText(objectiveFont, STATUS_NAMES[i] + "  ");
+                objectiveFont.setColor(1f, 1f, 1f, alpha);
+                KeyText.draw(batch, objectiveFont, STATUS_HELP[i], textX + hintLayout.width, y + STATUS_ICON_SIZE / 2f, STATUS_KEY_H);
+                objectiveFont.setColor(Color.WHITE);
+            }
+            top = y - STATUS_GAP;
         }
-        if (player.isSoaked()) {
-            objectiveFont.setColor(0.45f, 0.75f, 1f, 1f);
-            objectiveFont.draw(batch, "SOAKED", statusX, textY);
-        }
-        objectiveFont.setColor(Color.WHITE);
         batch.end();
     }
 
@@ -1907,12 +2425,7 @@ public class UntilClassGame extends ApplicationAdapter {
             110
         );
 
-        debugFont.draw(
-            batch,
-            "Press E to continue",
-            screenWidth - 200,
-            45
-        );
+        KeyText.draw(batch, debugFont, "Press [E] to continue", screenWidth - 220, 45 - debugFont.getCapHeight() / 2f, 24f);
 
         batch.end();
     }
@@ -2015,8 +2528,8 @@ public class UntilClassGame extends ApplicationAdapter {
         );
 
         mapRenderer.setView(mapCamera);
-        // everything except the hazard tiles (a surprise), unless you carry the Radio
-        mapRenderer.render(gameState.has(ItemCatalog.RADIO) ? mapAllLayers : mapViewLayers);
+        // everything except the hazard tiles (a surprise), unless the Radio was used today
+        mapRenderer.render(radioHeard ? mapAllLayers : mapViewLayers);
 
         // GPS route and the places (sizes stay the same on screen at any zoom)
         float mapUnitsPerPixel = VIRTUAL_WIDTH * mapCamera.zoom / panelWidth;
@@ -2065,12 +2578,37 @@ public class UntilClassGame extends ApplicationAdapter {
         gps.drawIconPicturesAndLabels(batch, clockFont, mapCamera, panelX, panelY, panelWidth, panelHeight, mapHover, 1f, true);
         Gdx.gl.glViewport(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
 
-        // how to use it, under the map
+        // how to use it, under the map: [left click] Track Waypoint    [V] Go Back to Andrew
         batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
         batch.begin();
-        clockFont.draw(batch, "Click a place for a route  -  click it again to stop  -  V: back to you",
-            0, panelY - 10f, screenWidth, Align.center, false);
+        drawMapHints(screenWidth, panelY / 2f);
         batch.end();
+    }
+
+    // one row of icon + words pairs, centred across the screen, its middle at midY
+    private void drawMapHints(float screenWidth, float midY) {
+        Texture[] icons = {mouseLeftIcon, keyVIcon};
+        String[] words = {"Track Waypoint", "Go Back to Andrew"};
+
+        float[] iconW = new float[icons.length];
+        float[] wordW = new float[icons.length];
+        float total = 0f;
+        for (int i = 0; i < icons.length; i++) {
+            iconW[i] = icons[i].getWidth() * (MAP_HINT_ICON_H / icons[i].getHeight());   // keep the picture's shape
+            hintLayout.setText(clockFont, words[i]);
+            wordW[i] = hintLayout.width;
+            total += iconW[i] + MAP_HINT_ICON_GAP + wordW[i];
+        }
+        total += MAP_HINT_PAIR_GAP * (icons.length - 1);
+
+        float x = (screenWidth - total) / 2f;
+        float textY = midY + clockFont.getCapHeight() / 2f;   // font.draw uses y as the top of the text
+        for (int i = 0; i < icons.length; i++) {
+            batch.draw(icons[i], x, midY - MAP_HINT_ICON_H / 2f, iconW[i], MAP_HINT_ICON_H);
+            x += iconW[i] + MAP_HINT_ICON_GAP;
+            clockFont.draw(batch, words[i], x, textY);
+            x += wordW[i] + MAP_HINT_PAIR_GAP;
+        }
     }
 
     // Girl/boy indicator at the player's position, its pointy top turned the way they face
@@ -2139,8 +2677,8 @@ public class UntilClassGame extends ApplicationAdapter {
         );
 
         mapRenderer.setView(minimapCamera);
-        // everything except the hazard tiles (a surprise), unless you carry the Radio
-        mapRenderer.render(gameState.has(ItemCatalog.RADIO) ? mapAllLayers : mapViewLayers);
+        // everything except the hazard tiles (a surprise), unless the Radio was used today
+        mapRenderer.render(radioHeard ? mapAllLayers : mapViewLayers);
 
         // GPS route on the minimap too (720 game units across 180 pixels)
         float miniUnitsPerPixel = 720f * minimapCamera.zoom / width;
@@ -2197,8 +2735,16 @@ public class UntilClassGame extends ApplicationAdapter {
         advisoryScreen.dispose();
         goBagScreen.dispose();
         pauseMenu.dispose();
+        optionsPanel.dispose();
+        KeyText.dispose();
+        flashlightGlow.dispose();
+        mouseLeftIcon.dispose();
+        keyVIcon.dispose();
+        for (Texture t : statusIcons) t.dispose();
+        if (loadingTexture != null) loadingTexture.dispose();
         clockFont.dispose();
         objectiveFont.dispose();
+        staminaFont.dispose();
         shopScreen.dispose();
         eKeyTex.dispose();
         staminaBar.dispose();

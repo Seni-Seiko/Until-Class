@@ -1,5 +1,7 @@
 package com.DiceGoddess.UntilClass;
 
+import com.DiceGoddess.UntilClass.audio.SoundEffect;
+import com.DiceGoddess.UntilClass.audio.SoundManager;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
@@ -51,6 +53,7 @@ public class TitleMenu {
     private GlyphLayout layout = new GlyphLayout();  // used to measure menu words
     private Vector3 mouse = new Vector3();           // mouse position in game coordinates
     private int lastMouseX = -1, lastMouseY = -1;    // mouse position last frame (screen pixels)
+    private int lastHovered = -1;                    // word under the mouse last frame (for the hover sound)
 
     // the main title screen
     public TitleMenu() {
@@ -120,10 +123,21 @@ public class TitleMenu {
 
     // returns -1 normally, or the number of the item the player chose
     public int render(float delta) {
+        return render(delta, true);
+    }
+
+    // handleInput = false: only draw (e.g. while the Options window is open on top)
+    public int render(float delta, boolean handleInput) {
         stateTime += delta;
         rain.update(delta);
 
         int chosen = -1;
+        if (!handleInput) {
+            lastMouseX = Gdx.input.getX();
+            lastMouseY = Gdx.input.getY();
+            draw(delta);
+            return -1;
+        }
         if (Gdx.input.isKeyJustPressed(Input.Keys.W) || Gdx.input.isKeyJustPressed(Input.Keys.UP)) {
             selected = (selected + items.length - 1) % items.length;
         }
@@ -138,6 +152,8 @@ public class TitleMenu {
         mouse.set(Gdx.input.getX(), Gdx.input.getY(), 0);
         viewport.unproject(mouse);
         int hovered = itemUnderMouse(mouse.x, mouse.y);
+        if (hovered != -1 && hovered != lastHovered) SoundManager.playUi(SoundEffect.HOVER);
+        lastHovered = hovered;
 
         // only move the selection when the mouse really moved,
         // so the keyboard still works while the mouse sits still
@@ -154,6 +170,11 @@ public class TitleMenu {
             chosen = hovered;
         }
 
+        draw(delta);
+        return chosen;
+    }
+
+    private void draw(float delta) {
         ScreenUtils.clear(0f, 0f, 0f, 1f);
         viewport.apply();
         batch.setProjectionMatrix(camera.combined);
@@ -235,7 +256,6 @@ public class TitleMenu {
         batch.draw(arrow, MENU_X - arrowW - 15f, arrowY, arrowW, arrowH);
 
         batch.end();
-        return chosen;
     }
 
     // returns the number of the menu word at (x, y), or -1 if none

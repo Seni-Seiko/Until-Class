@@ -1,5 +1,7 @@
 package com.DiceGoddess.UntilClass;
 
+import com.DiceGoddess.UntilClass.audio.SoundEffect;
+import com.DiceGoddess.UntilClass.audio.SoundManager;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
@@ -60,6 +62,7 @@ public class GoBagScreen {
 
     private static final float FLASH_TIME = 0.5f;    // how long the counter flashes red
     private static final float MESSAGE_TIME = 2f;    // how long "Pack your School ID!" stays
+    private static final float DAY1_TIP_Y = 40f;      // Day 1 tip line ("Click the School ID..."), top of the text from the bottom
 
     private static final int FONT_SIZE = 36;
     private static final int SMALL_FONT_SIZE = 24;   // big enough that W does not look like U
@@ -88,6 +91,7 @@ public class GoBagScreen {
     private GlyphLayout layout = new GlyphLayout();
     private Vector3 mouse = new Vector3();
     private int lastMouseX = -1, lastMouseY = -1;
+    private int lastHovered = -1;   // what was under the mouse last frame (for the hover sound)
 
     public GoBagScreen(GameState gameState) {
         this.gameState = gameState;
@@ -284,6 +288,9 @@ public class GoBagScreen {
         int gridHover = gridUnderMouse(mouse.x, mouse.y);
         int bagHover = bagUnderMouse(mouse.x, mouse.y);
         int menuHover = menuUnderMouse(mouse.x, mouse.y);
+        int hoverNow = gridHover != -1 ? gridHover : menuHover != -1 ? 1000 + menuHover : -1;
+        if (hoverNow != -1 && hoverNow != lastHovered) SoundManager.playUi(SoundEffect.HOVER);
+        lastHovered = hoverNow;
 
         // only move the cursor when the mouse really moved, so the keyboard still works
         boolean mouseMoved = Gdx.input.getX() != lastMouseX || Gdx.input.getY() != lastMouseY;
@@ -343,8 +350,21 @@ public class GoBagScreen {
         drawInfo();
         drawMenu();
         drawRain();
+        if (gameState.day == 1) drawDay1Tip();
 
         batch.end();
+    }
+
+    // Day 1 only: one line at the bottom telling the player what to do next
+    private void drawDay1Tip() {
+        String tip;
+        if (!gameState.has("School ID")) tip = "Click the School ID to pack it. You need it to enter school!";
+        else if (!gameState.has("Water")) tip = "Mom said to bring water. Pack the Water too.";
+        else tip = "Only " + GameState.BAG_SIZE + " slots: pack for the weather. Then press START DAY.";
+        float pulse = 0.5f + 0.5f * (float) Math.sin(stateTime * 4f);
+        smallFont.setColor(1f, 0.85f + 0.15f * pulse, 0.3f + 0.7f * pulse, 1f);   // yellow <-> white
+        smallFont.draw(batch, tip, 0, DAY1_TIP_Y, SCREEN_W, Align.center, false);
+        smallFont.setColor(Color.WHITE);
     }
 
     // portrait, backpack, counter and the 4 bag slots

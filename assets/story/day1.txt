@@ -43,9 +43,19 @@ Lily: Mooom! I'm not a little kid!
 Andrew: Could've fooled me.
 prompt: Get to school before class starts.
 
+# day1_leave
+bg: kitchen
+Mother: Got your School ID? Your water?
+Andrew: Yes, Mom.
+Lily: And snack money!
+Mother: Take the jeepney if you're running late. The stop is just up the road.
+Andrew: Okay. Bye, Mom!
+
 // ---- POP-UP LINES during gameplay (the player keeps walking) ----
 // "# dayN_map_<event>" plays the first time <event> happens that day. Events:
 //   start  = gameplay begins      sprint = first time running     store = first time at a store
+//   snack  = Day 1 tutorial: at the jeepney stop, Lily asks for a snack (replaces "store" on Day 1)
+//   clock  = Day 1 tutorial: the clock starts running after the tips
 //   water  = first step in water  honk   = a car honks at you     hit    = a car hits you
 //   buy    = leaving a shop after buying something
 //   slip   = slipped on a wet road (rainy days)   flood = walked into floodwater   blocked = near a fallen branch
@@ -58,6 +68,17 @@ prompt: Get to school before class starts.
 Lily: Do we really have to take this road?
 Andrew: It's the usual route. The other way takes longer.
 Lily: Boo. You're no fun.
+
+# day1_map_snack
+Lily: Kuya, there's a store right there! Can we get a snack?
+Andrew: You just ate breakfast.
+Lily: That was breakfast. This is a snack.
+Andrew: ...Fine. Just one.
+
+# day1_map_clock
+Lily: Kuya! Look at the time!
+Andrew: We spent too long. We'll be late if we walk.
+Andrew: Let's take the jeepney. It costs money, but it's faster.
 
 # day1_map_sprint
 Lily: Hey! Slow down! Stop running like you're being chased!

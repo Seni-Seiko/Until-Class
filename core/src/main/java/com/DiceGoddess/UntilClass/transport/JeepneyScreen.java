@@ -98,6 +98,11 @@ public class JeepneyScreen {
     }
 
     public float minutes(float distance) {
+        return rideMinutes(distance, service);
+    }
+
+    // waiting + riding, in game minutes, for a ride this long on a day with this service
+    public static float rideMinutes(float distance, DaySettings.Jeepneys service) {
         float wait = service == DaySettings.Jeepneys.DELAYED ? DELAYED_WAIT : WAIT_MINUTES;
         return wait + distance / JEEPNEY_SPEED;
     }
@@ -120,6 +125,12 @@ public class JeepneyScreen {
         messageTimer = 0f;
         open = true;
         viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
+    }
+
+    // highlight this stop in the list (Day 1 points at the stop near school); does nothing if it isn't listed
+    public void preselect(JeepneyStop target) {
+        int i = choices.indexOf(target);
+        if (i >= 0) selected = i;
     }
 
     public boolean isOpen() {

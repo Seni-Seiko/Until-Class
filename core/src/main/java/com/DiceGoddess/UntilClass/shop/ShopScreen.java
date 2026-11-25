@@ -3,6 +3,8 @@ package com.DiceGoddess.UntilClass.shop;
 import com.DiceGoddess.UntilClass.GameState;
 import com.DiceGoddess.UntilClass.Item;
 import com.DiceGoddess.UntilClass.ItemCatalog;
+import com.DiceGoddess.UntilClass.audio.SoundEffect;
+import com.DiceGoddess.UntilClass.audio.SoundManager;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
@@ -99,6 +101,7 @@ public class ShopScreen {
     private final GlyphLayout layout = new GlyphLayout();
     private final Vector3 mouse = new Vector3();
     private int lastMouseX = -1, lastMouseY = -1;
+    private int lastHovered = -1;   // what was under the mouse last frame (for the hover sound)
 
     public ShopScreen(GameState gameState) {
         this.gameState = gameState;
@@ -336,6 +339,9 @@ public class ShopScreen {
         viewport.unproject(mouse);
         int gridHover = gridUnderMouse(mouse.x, mouse.y);
         int menuHover = menuUnderMouse(mouse.x, mouse.y);
+        int hoverNow = gridHover != -1 ? gridHover : menuHover != -1 ? 1000 + menuHover : -1;
+        if (hoverNow != -1 && hoverNow != lastHovered) SoundManager.playUi(SoundEffect.HOVER);
+        lastHovered = hoverNow;
 
         // only move the cursor when the mouse really moved, so the keyboard still works
         boolean mouseMoved = Gdx.input.getX() != lastMouseX || Gdx.input.getY() != lastMouseY;

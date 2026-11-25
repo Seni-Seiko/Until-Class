@@ -24,11 +24,11 @@ public class ItemCatalog {
         add(SCHOOL_ID,  "You need it to enter school.",                                     "ui/item_id.png",           true,     false);
         add(WATER,      "Press F to drink: gives back some stamina.",                       "ui/item_water.png",        false,    true);
         add(SNACK,      "Press F to eat: gives back a lot of stamina, but you stop to eat.", "ui/item_snack.png",       false,    true);
-        add(UMBRELLA,   "Keeps you dry in the rain. Useless in strong wind!",               "ui/item_umbrella.png",     false,    false);
-        add(RAINCOAT,   "Keeps you dry in rain AND wind, and your hands stay free.",         "ui/item_raincoat.png",    false,    false);
+        add(UMBRELLA,   "Press F to open or close it. Keeps you dry in the rain. Useless in strong wind!", "ui/item_umbrella.png", false, true);
+        add(RAINCOAT,   "Press F to put it on or take it off. Keeps you dry in rain AND wind.", "ui/item_raincoat.png", false,    true);
         add(FIRST_AID,  "Press F to treat yourself after getting hurt.",                    "ui/item_firstaid.png",     false,    true);
-        add(RADIO,      "Weather news: shows floods and blocked roads on your map.",        "ui/item_radio.png",        false,    false);
-        add(FLASHLIGHT, "Helps you see when the storm makes it dark.",                      "ui/item_flashlight.png",   false,    false);
+        add(RADIO,      "Press F for weather news: shows every flood and blocked road. One use.", "ui/item_radio.png", false,    true);
+        add(FLASHLIGHT, "Press F to turn it on or off. Lights up around you when it's dark.", "ui/item_flashlight.png", false,  true);
     }
 
     private static void add(String name, String description, String icon, boolean required, boolean usable) {

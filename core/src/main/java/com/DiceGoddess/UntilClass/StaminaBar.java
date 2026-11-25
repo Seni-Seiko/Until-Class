@@ -4,6 +4,8 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Matrix4;
@@ -41,6 +43,8 @@ public class StaminaBar {
 
     // where the bar was last drawn (screen pixels), so other HUD parts can sit next to it
     private float lastRight, lastY, lastHeight;
+    private float lastFillX, lastFillW, lastFillMidY;   // the coloured part, for the number on top
+    private final GlyphLayout numberLayout = new GlyphLayout();
 
     public float getRight() {
         return lastRight;
@@ -108,6 +112,26 @@ public class StaminaBar {
 
         shape.end();
         shape.setProjectionMatrix(oldShape);
+
+        lastFillX = fillX;
+        lastFillW = fillW;
+        lastFillMidY = fillY + fillH / 2f;
+    }
+
+    // the stamina as numbers ("73.4 / 100") in the middle of the bar. Call after draw().
+    public void drawNumber(SpriteBatch batch, BitmapFont font, Player player) {
+        float screenWidth = Gdx.graphics.getWidth();
+        float screenHeight = Gdx.graphics.getHeight();
+        String text = String.format("%.1f / %d", Math.max(0f, player.getStamina()), Math.round(player.getMaxStamina()));
+        numberLayout.setText(font, text);
+
+        Matrix4 oldBatch = new Matrix4(batch.getProjectionMatrix());
+        batch.setProjectionMatrix(new Matrix4().setToOrtho2D(0, 0, screenWidth, screenHeight));
+        batch.begin();
+        font.setColor(Color.WHITE);
+        font.draw(batch, text, lastFillX + (lastFillW - numberLayout.width) / 2f, lastFillMidY + numberLayout.height / 2f);
+        batch.end();
+        batch.setProjectionMatrix(oldBatch);
     }
 
     // exhausted = the filled part blinks

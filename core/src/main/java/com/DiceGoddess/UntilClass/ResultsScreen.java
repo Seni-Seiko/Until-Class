@@ -177,7 +177,8 @@ public class ResultsScreen {
 
         // continue, blinking once it can be pressed
         if (timer >= INPUT_DELAY && (int) (timer * 2f) % 2 == 0) {
-            smallFont.draw(batch, "> CONTINUE (SPACE / CLICK)", 0, py + 45f, SCREEN_W, Align.center, false);
+            String cont = "CONTINUE  [SPACE] / [CLICK]";
+            KeyText.draw(batch, smallFont, cont, (SCREEN_W - KeyText.width(smallFont, cont, 28f)) / 2f, py + 45f - smallFont.getCapHeight() / 2f, 28f);
         }
         batch.end();
     }

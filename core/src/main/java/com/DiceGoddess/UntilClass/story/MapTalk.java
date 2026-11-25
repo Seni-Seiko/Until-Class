@@ -29,7 +29,7 @@ public class MapTalk {
     private static final float LINE_TIME = 2.2f;          // every line stays at least this long (seconds)...
     private static final float TIME_PER_LETTER = 0.045f;  // ...plus this much per letter
     private static final float WIDTH = 780f;              // head + text, centred at the bottom
-    private static final float BOTTOM = 24f;              // gap from the bottom of the screen
+    private static final float BOTTOM = 140f;             // gap from the bottom of the screen (above the inventory bar)
     private static final float HEAD_SIZE = 80f;           // heads are 80x80
     private static final float GAP = 14f;                 // between the head and the words
     private static final float BOX_PAD = 12f;             // the box reaches this far past the head and words

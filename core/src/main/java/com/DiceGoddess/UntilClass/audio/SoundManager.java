@@ -1,6 +1,7 @@
 package com.DiceGoddess.UntilClass.audio;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.audio.Music;
 import com.badlogic.gdx.audio.Sound;
 
@@ -19,7 +20,11 @@ public class SoundManager {
 
     private static final float FADE_SPEED = 3f;   // volume change per second for loops (3 = about 1/3 s fade)
 
-    private float masterVolume = 1f;              // for an Options menu later
+    // the two Options sliders (0..1), saved between runs
+    private static final String PREFS_NAME = "UntilClass";
+    private final Preferences prefs;
+    private float musicVolume;
+    private float sfxVolume;
 
     private final EnumMap<SoundEffect, Sound> sounds = new EnumMap<>(SoundEffect.class);
     private final EnumMap<SoundEffect, Float> cooldowns = new EnumMap<>(SoundEffect.class);
@@ -30,7 +35,19 @@ public class SoundManager {
     private final EnumSet<LoopSound> requested = EnumSet.noneOf(LoopSound.class);
     private final EnumSet<LoopSound> started = EnumSet.noneOf(LoopSound.class);   // already played since it was last silent
 
+    // the game's one SoundManager, so menu screens can play UI sounds without being handed it
+    private static SoundManager instance;
+
+    // plays a menu sound (hover, button) from any screen
+    public static void playUi(SoundEffect effect) {
+        if (instance != null) instance.play(effect);
+    }
+
     public SoundManager() {
+        instance = this;
+        prefs = Gdx.app.getPreferences(PREFS_NAME);
+        musicVolume = clamp(prefs.getFloat("musicVolume", 1f));
+        sfxVolume = clamp(prefs.getFloat("sfxVolume", 1f));
         for (SoundEffect effect : SoundEffect.values()) {
             String path = findFile(effect.getPath());
             if (path != null) {
@@ -80,7 +97,7 @@ public class SoundManager {
         Long previous = lastPlayId.get(effect);
         if (previous != null) sound.stop(previous);   // don't stack the same sound on top of itself
 
-        lastPlayId.put(effect, sound.play(effect.getVolume() * masterVolume));
+        lastPlayId.put(effect, sound.play(effect.getVolume() * sfxVolume));
         cooldowns.put(effect, effect.getCooldown());
     }
 
@@ -118,7 +135,7 @@ public class SoundManager {
                     music.play();
                     started.add(loop);
                 }
-                music.setVolume(fade * loop.getVolume() * masterVolume);
+                music.setVolume(fade * loop.getVolume() * (loop.isMusic() ? musicVolume : sfxVolume));
             } else if (started.contains(loop)) {
                 music.stop();    // fully faded out: next time it starts again from the beginning
                 started.remove(loop);
@@ -127,8 +144,33 @@ public class SoundManager {
         requested.clear();
     }
 
-    public void setMasterVolume(float volume) {
-        masterVolume = Math.max(0f, Math.min(1f, volume));
+    public float getMusicVolume() {
+        return musicVolume;
+    }
+
+    public float getSfxVolume() {
+        return sfxVolume;
+    }
+
+    // music and map loops (playing loops pick it up on the next update)
+    public void setMusicVolume(float volume) {
+        musicVolume = clamp(volume);
+    }
+
+    // one-shot sounds and the other loops (water, rain)
+    public void setSfxVolume(float volume) {
+        sfxVolume = clamp(volume);
+    }
+
+    // writes both sliders to disk, so they are the same next time the game starts
+    public void saveVolumes() {
+        prefs.putFloat("musicVolume", musicVolume);
+        prefs.putFloat("sfxVolume", sfxVolume);
+        prefs.flush();
+    }
+
+    private static float clamp(float v) {
+        return Math.max(0f, Math.min(1f, v));
     }
 
     public void dispose() {

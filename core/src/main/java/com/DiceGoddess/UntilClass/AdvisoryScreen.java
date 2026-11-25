@@ -12,12 +12,12 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
-import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 
-// The weather advisory screen, shown after NEW GAME on the title.
+// The weather advisory, shown every morning after the morning cutscene.
+// Shows ui/dayN_advisory.png (a TV, 3 frames) on black, with the advisory sound looping. A click anywhere goes on to the go-bag.
 public class AdvisoryScreen {
 
     // ---- what each day says (index 0 is unused, so day 1 = index 1) ----
@@ -45,9 +45,12 @@ public class AdvisoryScreen {
     private static final int WARNING_FRAMES = 4;
     private static final float WARNING_SCALE = 2f;
     private static final float WEATHER_SCALE = 3f;
-    private static final float ARROW_SCALE = 3f;
     private static final float DARKEN = 0.7f;        // black over the background (0 = none, 1 = black)
     private static final float DIM_ALPHA = 0.3f;     // how see-through inactive hazard icons are
+    private static final int TV_FRAMES = 3;          // dayN_advisory.png is this many 1280x720 frames side by side
+    private static final float TV_FRAME_TIME = 0.4f; // seconds per frame
+    private static final float INPUT_DELAY = 0.3f;   // clicks are ignored this long after the screen comes up
+    private static final float HINT_Y = 50f;         // "CLICK TO CONTINUE" (top of the text, from the bottom)
 
     // positions inside the panel picture, in its own pixels (0,0 = top-left of the picture)
     private static final float HEADER_LEFT = 104, HEADER_RIGHT = 219, HEADER_TOP = 18, HEADER_BOTTOM = 40;
@@ -57,9 +60,6 @@ public class AdvisoryScreen {
     // positions on the screen (1280x720) for the right half
     private static final float HAZARD_LABEL_Y = 500f;
     private static final float HAZARD_ICON_GAP = 32f;
-    private static final float MENU_X = 700f;
-    private static final float MENU_TOP_Y = 290f;
-    private static final float MENU_SPACING = 58f;
 
     // rain speeds in screen pixels per second
     private static final float RAIN_SCALE = 4f;
@@ -76,7 +76,9 @@ public class AdvisoryScreen {
     private FitViewport viewport;
     private SpriteBatch batch;
     private ShapeRenderer shape;
-    private Texture bg, panel, card, arrow, warningTex, rainTex, rainFarTex;
+    private Texture bg, panel, card, warningTex, rainTex, rainFarTex;
+    private Texture tvTex;                  // ui/dayN_advisory.png for the current day (null if none)
+    private TextureRegion[] tvFrames;
     private Texture[] weatherTex = new Texture[4];       // index 1..3
     private TextureRegion[][] weatherFrames = new TextureRegion[4][];
     private TextureRegion[] warningFrames;
@@ -84,12 +86,7 @@ public class AdvisoryScreen {
     private BitmapFont bigFont, headerFont, font, smallFont;
     private float stateTime = 0f;
     private int day = 1;
-    private int selected = 0;
-    private String[] items = {"PREPARE GO-BAG", "BACK"};
-    private Color orange = new Color(1f, 0.6f, 0.2f, 1f);
     private GlyphLayout layout = new GlyphLayout();
-    private Vector3 mouse = new Vector3();
-    private int lastMouseX = -1, lastMouseY = -1;
 
     public AdvisoryScreen() {
         camera = new OrthographicCamera();
@@ -100,7 +97,6 @@ public class AdvisoryScreen {
         bg = loadTexture("ui/title_bg.png");
         panel = loadTexture("ui/advisory_panel.png");
         card = loadTexture("ui/day_card.png");
-        arrow = loadTexture("ui/arrow.png");
 
         // weather sheets: every frame is square, so frames = width / height
         for (int d = 1; d <= 3; d++) {
@@ -131,8 +127,6 @@ public class AdvisoryScreen {
         font = makeFont(FONT_SIZE, 3);
         smallFont = makeFont(SMALL_FONT_SIZE, 2);
 
-        lastMouseX = Gdx.input.getX();
-        lastMouseY = Gdx.input.getY();
     }
 
     private Texture loadTexture(String path) {
@@ -165,10 +159,27 @@ public class AdvisoryScreen {
         return f;
     }
 
-    // pick which day to show (1 to 3), and start with the first menu word selected
+    // pick which day to show. Uses ui/dayN_advisory.png if it exists (3 frames of 1280x720 side by side),
+    // otherwise the old panel (which only knows days 1 to 3)
     public void setDay(int newDay) {
         day = Math.max(1, Math.min(3, newDay));
-        selected = 0;
+        if (tvTex != null) tvTex.dispose();
+        tvTex = null;
+        tvFrames = null;
+        String path = "ui/day" + newDay + "_advisory.png";
+        if (Gdx.files.internal(path).exists()) {
+            tvTex = loadTexture(path);
+            int frameW = tvTex.getWidth() / TV_FRAMES;
+            tvFrames = new TextureRegion[TV_FRAMES];
+            for (int i = 0; i < TV_FRAMES; i++) {
+                tvFrames[i] = new TextureRegion(tvTex, i * frameW, 0, frameW, tvTex.getHeight());
+            }
+        }
+    }
+
+    // call when the screen comes up: starts the animation from the first frame
+    public void open() {
+        stateTime = 0f;
     }
 
     public void resize(int width, int height) {
@@ -192,74 +203,60 @@ public class AdvisoryScreen {
         return bottom + (panel.getHeight() - py) * s;  // picture y goes down, screen y goes up
     }
 
-    // returns -1 normally, 0 for PREPARE GO-BAG, 1 for BACK
-    public int render(float delta) {
+    // returns true when the player clicked (or pressed Space / Enter) to go on to the go-bag
+    public boolean render(float delta) {
         stateTime += delta;
 
-        int chosen = -1;
-        if (Gdx.input.isKeyJustPressed(Input.Keys.W) || Gdx.input.isKeyJustPressed(Input.Keys.UP)) {
-            selected = (selected + items.length - 1) % items.length;
-        }
-        if (Gdx.input.isKeyJustPressed(Input.Keys.S) || Gdx.input.isKeyJustPressed(Input.Keys.DOWN)) {
-            selected = (selected + 1) % items.length;
-        }
-        if (Gdx.input.isKeyJustPressed(Input.Keys.ENTER) || Gdx.input.isKeyJustPressed(Input.Keys.SPACE)) {
-            chosen = selected;
-        }
-        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
-            chosen = 1;  // BACK
-        }
-
-        // mouse: hover moves the selection, click chooses
-        mouse.set(Gdx.input.getX(), Gdx.input.getY(), 0);
-        viewport.unproject(mouse);
-        int hovered = itemUnderMouse(mouse.x, mouse.y);
-        boolean mouseMoved = Gdx.input.getX() != lastMouseX || Gdx.input.getY() != lastMouseY;
-        lastMouseX = Gdx.input.getX();
-        lastMouseY = Gdx.input.getY();
-        if (mouseMoved && hovered != -1) {
-            selected = hovered;
-        }
-        if (hovered != -1 && Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
-            selected = hovered;
-            chosen = hovered;
-        }
+        // a click anywhere goes on (after a short moment, so the click that ended the cutscene doesn't count)
+        boolean next = stateTime > INPUT_DELAY && (Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)
+            || Gdx.input.isKeyJustPressed(Input.Keys.SPACE) || Gdx.input.isKeyJustPressed(Input.Keys.ENTER));
 
         ScreenUtils.clear(0f, 0f, 0f, 1f);
         viewport.apply();
         batch.setProjectionMatrix(camera.combined);
         shape.setProjectionMatrix(camera.combined);
 
-        // background picture
+        if (tvFrames == null) {
+            // old panel only: rainy background picture with a dark see-through layer over it
+            batch.begin();
+            batch.draw(bg, 0, 0, SCREEN_W, SCREEN_H);
+            batch.end();
+            Gdx.gl.glEnable(GL20.GL_BLEND);
+            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+            shape.begin(ShapeRenderer.ShapeType.Filled);
+            shape.setColor(0f, 0f, 0f, DARKEN);
+            shape.rect(0, 0, SCREEN_W, SCREEN_H);
+            shape.end();
+        }
+
         batch.begin();
-        batch.draw(bg, 0, 0, SCREEN_W, SCREEN_H);
+
+        if (tvFrames != null) {
+            // ui/dayN_advisory.png on plain black: the TV picture, its frames played one after another
+            TextureRegion frame = tvFrames[(int) (stateTime / TV_FRAME_TIME) % tvFrames.length];
+            batch.draw(frame, 0, 0, SCREEN_W, SCREEN_H);
+        } else {
+            // no picture for this day yet: the old panel
+            float s = panelScale();
+            float panelW = panel.getWidth() * s;
+            float panelH = panel.getHeight() * s;
+            batch.draw(panel, panelX(0), panelY(panel.getHeight()), panelW, panelH);
+            batch.draw(card, panelX(0), panelY(card.getHeight()), card.getWidth() * s, card.getHeight() * s);
+            drawHeader();
+            drawDayCard();
+            drawHazards();
+            drawRain();
+        }
+
+        // "CLICK TO CONTINUE", gently blinking
+        float blink = 0.55f + 0.45f * (float) Math.sin(stateTime * 4f);
+        smallFont.setColor(1f, 1f, 1f, blink);
+        String hint = "[CLICK] TO CONTINUE";
+        KeyText.draw(batch, smallFont, hint, (SCREEN_W - KeyText.width(smallFont, hint, 30f)) / 2f, HINT_Y - smallFont.getCapHeight() / 2f, 30f);
+        smallFont.setColor(Color.WHITE);
+
         batch.end();
-
-        // dark see-through layer over the background
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        shape.begin(ShapeRenderer.ShapeType.Filled);
-        shape.setColor(0f, 0f, 0f, DARKEN);
-        shape.rect(0, 0, SCREEN_W, SCREEN_H);
-        shape.end();
-
-        batch.begin();
-
-        // panel and day card (both pictures are the same size, so they line up)
-        float s = panelScale();
-        float panelW = panel.getWidth() * s;
-        float panelH = panel.getHeight() * s;
-        batch.draw(panel, panelX(0), panelY(panel.getHeight()), panelW, panelH);
-        batch.draw(card, panelX(0), panelY(card.getHeight()), card.getWidth() * s, card.getHeight() * s);
-
-        drawHeader();
-        drawDayCard();
-        drawHazards();
-        drawMenu();
-        drawRain();
-
-        batch.end();
-        return chosen;
+        return next;
     }
 
     // header strip: blinking warning icon on the left, title in the middle
@@ -339,20 +336,6 @@ public class AdvisoryScreen {
         batch.setColor(Color.WHITE);
     }
 
-    // menu words with the arrow beside the selected one, same as TitleMenu
-    private void drawMenu() {
-        for (int i = 0; i < items.length; i++) {
-            font.setColor(i == selected ? orange : Color.WHITE);
-            font.draw(batch, items[i], MENU_X, MENU_TOP_Y - i * MENU_SPACING);
-        }
-        font.setColor(Color.WHITE);
-
-        float arrowW = arrow.getWidth() * ARROW_SCALE;
-        float arrowH = arrow.getHeight() * ARROW_SCALE;
-        float arrowY = MENU_TOP_Y - selected * MENU_SPACING - font.getCapHeight() / 2f - arrowH / 2f;
-        batch.draw(arrow, MENU_X - arrowW - 15f, arrowY, arrowW, arrowH);
-    }
-
     // two layers of rain over everything; the far layer is bigger and slower
     private void drawRain() {
         drawRainLayer(rainFarTex, FAR_SPEED_DOWN, FAR_SPEED_LEFT);
@@ -372,31 +355,18 @@ public class AdvisoryScreen {
         batch.draw(t, 0, 0, SCREEN_W, SCREEN_H, u, -v + up, u + across, -v);
     }
 
-    // returns the number of the menu word at (x, y), or -1 if none
-    private int itemUnderMouse(float x, float y) {
-        for (int i = 0; i < items.length; i++) {
-            layout.setText(font, items[i]);
-            float top = MENU_TOP_Y - i * MENU_SPACING;
-            float bottom = top - layout.height;
-            if (x >= MENU_X && x <= MENU_X + layout.width && y >= bottom && y <= top) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
     public void dispose() {
         batch.dispose();
         shape.dispose();
         bg.dispose();
         panel.dispose();
         card.dispose();
-        arrow.dispose();
         warningTex.dispose();
         rainTex.dispose();
         rainFarTex.dispose();
         for (int d = 1; d <= 3; d++) weatherTex[d].dispose();
         for (Texture t : hazardTex) t.dispose();
+        if (tvTex != null) tvTex.dispose();
         bigFont.dispose();
         headerFont.dispose();
         font.dispose();

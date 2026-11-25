@@ -9,7 +9,9 @@ public enum SoundEffect {
     TIME_LEFT(    "audio/sfx/time_left.wav",        0.8f,   1f),      // "10 minutes left!" reminders
     TIMES_UP(     "audio/sfx/times_up.mp3",         0.9f,   1f),      // 7:30: class has started
     SLIP(         "audio/sfx/slip1.mp3",            0.9f,   0.5f),    // slipped on a wet road
-    USED_ITEM(    "audio/sfx/used_item.mp3",        0.8f,   0.2f);    // drank Water, ate a Snack, used First Aid
+    USED_ITEM(    "audio/sfx/used_item.mp3",        0.8f,   0.2f),    // drank Water, ate a Snack, used First Aid, the Radio
+    HOVER(        "audio/sfx/hover.mp3",            0.6f,   0.03f),   // the mouse moved onto a menu button / choice
+    FLASHLIGHT(   "audio/sfx/button_press_in_game2.wav", 0.8f, 0.1f); // flashlight switched on or off
 
     private final String path;
     private final float volume;

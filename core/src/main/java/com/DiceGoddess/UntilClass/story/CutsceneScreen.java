@@ -1,5 +1,8 @@
 package com.DiceGoddess.UntilClass.story;
 
+import com.DiceGoddess.UntilClass.KeyText;
+import com.DiceGoddess.UntilClass.audio.SoundEffect;
+import com.DiceGoddess.UntilClass.audio.SoundManager;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.files.FileHandle;
@@ -50,6 +53,7 @@ public class CutsceneScreen {
 
     private static final int FONT_SIZE = 28;
     private static final int NAME_FONT_SIZE = 30;
+    private static final int CONTINUE_HINT_LINES = 2;   // the "to continue" hint stays for this many lines
     // --------------------------------------------------
 
     private static final String PLAYER_NAME = "andrew";     // stands on the left; everyone else on the right
@@ -63,6 +67,7 @@ public class CutsceneScreen {
     private final ShapeRenderer shape = new ShapeRenderer();
     private final BitmapFont font;
     private final BitmapFont nameFont;
+    private int continueHintLines = 0;   // lines left to show the "to continue" hint on
     private final GlyphLayout layout = new GlyphLayout();
     private final Vector3 mouse = new Vector3();
 
@@ -86,6 +91,7 @@ public class CutsceneScreen {
     private StoryLine choosing;    // not null while the player picks an option
     private int hover = 0;
     private int lastMouseX = -1, lastMouseY = -1;
+    private int lastHovered = -1;   // what was under the mouse last frame (for the hover sound)
 
     // results the game reads when the cutscene is finished
     private String prompt;         // the last "prompt:" line, or null
@@ -108,6 +114,11 @@ public class CutsceneScreen {
     // a speaker's picture, cropped (for the pop-up lines during gameplay). null if there is none.
     public TextureRegion getPortrait(String speaker) {
         return character(pictureName(speaker));
+    }
+
+    // show "SPACE / ENTER / CLICK to continue" in the box for the first few lines (Day 1 morning)
+    public void showContinueHint() {
+        continueHintLines = CONTINUE_HINT_LINES;
     }
 
     public void play(String sceneName) {
@@ -227,6 +238,7 @@ public class CutsceneScreen {
             typed = saying.getText().length();   // first click: show the whole line
             return;
         }
+        continueHintLines = Math.max(0, continueHintLines - 1);   // one more line read
         runUntilSomethingToShow();
     }
 
@@ -240,7 +252,8 @@ public class CutsceneScreen {
     }
 
     private boolean nextPressed() {
-        return Gdx.input.isKeyJustPressed(Input.Keys.SPACE) || Gdx.input.justTouched();
+        return Gdx.input.isKeyJustPressed(Input.Keys.SPACE) || Gdx.input.isKeyJustPressed(Input.Keys.ENTER)
+            || Gdx.input.justTouched();
     }
 
     // ---- choices ----
@@ -258,6 +271,8 @@ public class CutsceneScreen {
         // the mouse only takes over when it moves, so it does not fight the keyboard
         int mx = Gdx.input.getX(), my = Gdx.input.getY();
         int underMouse = optionUnderMouse();
+        if (underMouse != -1 && underMouse != lastHovered) SoundManager.playUi(SoundEffect.HOVER);
+        lastHovered = underMouse;
         if ((mx != lastMouseX || my != lastMouseY) && underMouse != -1) hover = underMouse;
         lastMouseX = mx;
         lastMouseY = my;
@@ -403,6 +418,18 @@ public class CutsceneScreen {
         font.setColor(narrator ? new Color(0.85f, 0.85f, 1f, 1f) : Color.WHITE);
         font.draw(batch, shown, BOX_X + TEXT_PAD, BOX_Y + BOX_H - TEXT_PAD, width,
             narrator ? Align.center : Align.left, true);
+
+        // first lines of the game: how to go on, bottom-right of the box (left of the blinking arrow)
+        if (continueHintLines > 0) {
+            float oldX = font.getData().scaleX, oldY = font.getData().scaleY;
+            font.getData().setScale(oldX * 0.7f, oldY * 0.7f);
+            font.setColor(1f, 0.85f, 0.4f, 0.9f);
+            String hint = "[SPACE] / [ENTER] / [CLICK] to continue";
+            float hintW = KeyText.width(font, hint, 26f);
+            KeyText.draw(batch, font, hint, BOX_X + BOX_W - 70f - hintW, BOX_Y + 30f, 26f);
+            font.getData().setScale(oldX, oldY);
+            font.setColor(Color.WHITE);
+        }
     }
 
     private void drawChoiceText() {

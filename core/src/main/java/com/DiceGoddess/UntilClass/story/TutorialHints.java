@@ -1,5 +1,6 @@
 package com.DiceGoddess.UntilClass.story;
 
+import com.DiceGoddess.UntilClass.KeyText;
 import com.DiceGoddess.UntilClass.Player;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
@@ -12,6 +13,8 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Matrix4;
 
 // Day 1 tutorial: one tip at a time ("Hold [SHIFT] to run"), each one stays until the player does it.
+// MOVE -> SPRINT -> MAP follow each other by themselves (start()). SHOP and USE only show when the game
+// asks for them (showShop() near the Day 1 store, showUse() after buying), so they come at the right moment.
 public class TutorialHints {
 
     // ---- the tips, in order: words before the key picture, the key picture, words after ----
@@ -20,8 +23,8 @@ public class TutorialHints {
         MOVE("Use", "ui/wasd_keys.png", 48f, "to move"),
         SPRINT("Hold", "ui/key_shift.png", 32f, "to run (uses stamina)"),
         MAP("Press", "ui/key_m.png", 32f, "to open the map"),
-        SHOP("Press", "ui/key_e.png", 32f, "at a store to shop"),
-        USE("", null, 32f, "Pick an item with 1-4, press F to use it");
+        SHOP("Press", "ui/key_e.png", 32f, "at the store to buy a snack"),
+        USE("", null, 32f, "Pick it with [1]-[4] or the mouse wheel, press [F] to use it");   // [x] = key picture (KeyText)
 
         final String before, key, after;
         final float keyHeight;
@@ -39,8 +42,9 @@ public class TutorialHints {
     private static final float SPRINT_TIME = 0.8f;    // sprint this long to finish the SHIFT tip
     private static final float GAP = 0.8f;            // pause before the next tip shows
     private static final float GIVE_UP = 30f;         // a tip goes away after this many seconds anyway
-    private static final float BOX_Y = 150f;          // from the bottom of the screen (above the pop-up lines)
+    private static final float BOX_Y = 270f;          // from the bottom of the screen (above the pop-up lines)
     private static final float SPACE = 10f;           // between words and the key picture
+    private static final float IN_TEXT_KEY_H = 30f;   // keys written inside the words ("[F]")
     // animation (there is no box, so it moves to catch the eye)
     private static final float POP_SIZE = 0.4f;       // a new tip starts 40% bigger...
     private static final float POP_TIME = 0.3f;       // ...and shrinks to normal over this many seconds
@@ -56,6 +60,7 @@ public class TutorialHints {
     private float shownTime;
     private float progress;         // distance walked or time sprinted for the current tip
     private float lastX, lastY;
+    private boolean basicsDone = false;
     private final GlyphLayout layout = new GlyphLayout();
 
     public TutorialHints() {
@@ -70,6 +75,7 @@ public class TutorialHints {
 
     public void start(Player player) {
         step = 0;
+        basicsDone = false;
         gapTimer = GAP;
         shownTime = 0f;
         progress = 0f;
@@ -79,6 +85,33 @@ public class TutorialHints {
 
     public void stop() {
         step = -1;
+    }
+
+    // "Press [E] at the store to buy a snack" (the Day 1 store is close)
+    public void showShop() {
+        showOnly(Hint.SHOP);
+    }
+
+    // "Pick it with 1-4..., press F to use it" (just bought something)
+    public void showUse() {
+        showOnly(Hint.USE);
+    }
+
+    private void showOnly(Hint hint) {
+        step = hint.ordinal();
+        gapTimer = GAP;
+        shownTime = 0f;
+        progress = 0f;
+    }
+
+    // a tip is on screen (or about to be)
+    public boolean isShowing() {
+        return step >= 0 && step < Hint.values().length;
+    }
+
+    // the MOVE -> SPRINT -> MAP tips are all done
+    public boolean basicsDone() {
+        return basicsDone;
     }
 
     // mapOpen / shopOpen: is the full map / a shop open right now
@@ -118,7 +151,10 @@ public class TutorialHints {
         }
 
         if (done || shownTime >= GIVE_UP) {
-            step++;
+            Hint finished = Hint.values()[step];
+            if (finished == Hint.MAP) basicsDone = true;
+            // MOVE and SPRINT lead to the next tip; MAP, SHOP and USE end here (the game shows SHOP / USE)
+            step = (finished == Hint.MOVE || finished == Hint.SPRINT) ? step + 1 : -1;
             gapTimer = GAP;
             shownTime = 0f;
             progress = 0f;
@@ -142,7 +178,7 @@ public class TutorialHints {
         // width of: words + key + words (at the popped size)
         float space = SPACE * pop;
         float beforeW = textWidth(font, hint.before);
-        float afterW = textWidth(font, hint.after);
+        float afterW = KeyText.width(font, hint.after, IN_TEXT_KEY_H * pop);
         float keyH = (key == null ? font.getCapHeight() : hint.keyHeight) * (key == null ? 1f : pop);
         float keyW = key == null ? 0f : key.getWidth() * (keyH / key.getHeight());
         float contentW = beforeW + afterW + keyW;
@@ -166,7 +202,7 @@ public class TutorialHints {
             batch.draw(key, cx, y, keyW, keyH);
             cx += keyW + (!hint.after.isEmpty() ? space : 0f);
         }
-        font.draw(batch, hint.after, cx, textY);
+        KeyText.draw(batch, font, hint.after, cx, textY - font.getCapHeight() / 2f, IN_TEXT_KEY_H * pop);
         batch.end();
 
         font.getData().setScale(oldScaleX, oldScaleY);   // the font is shared: put its size back
