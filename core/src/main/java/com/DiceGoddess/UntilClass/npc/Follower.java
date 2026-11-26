@@ -1,5 +1,6 @@
 package com.DiceGoddess.UntilClass.npc;
 
+import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.Animation;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
@@ -25,8 +26,31 @@ public class Follower {
     // --------------------------------------------
 
     private final ArrayList<Texture> textures = new ArrayList<>();
-    private final Animation<TextureRegion> walkFront, walkBack, walkRight;
-    private final TextureRegion frontStand, backStand, rightStand;
+
+    // one set of pictures (her normal clothes, or her raincoat)
+    private class Outfit {
+        final Animation<TextureRegion> walkFront, walkBack, walkRight;
+        final TextureRegion frontStand, backStand, rightStand;
+
+        Outfit(String name) {
+            frontStand = frame(name + "_frontstand");
+            backStand = frame(name + "_backstand");
+            rightStand = frame(name + "_right2");
+            walkFront = new Animation<>(FRAME_TIME, frame(name + "_front1"), frontStand, frame(name + "_front2"), frontStand);
+            walkBack = new Animation<>(FRAME_TIME, frame(name + "_back1"), backStand, frame(name + "_back2"), backStand);
+            walkRight = new Animation<>(FRAME_TIME, frame(name + "_right1"), frame(name + "_right2"), frame(name + "_right3"), rightStand);
+        }
+    }
+
+    private final Outfit normal;
+    private final Outfit raincoat;    // sprites/<name>_raincoat_*.png, or null if those pictures don't exist
+    private final Outfit umbrella;    // sprites/<name>_umbrella_*.png (96x88, bigger than normal), or null
+    private boolean inRaincoat = false;
+    private boolean withUmbrella = false;
+
+    // umbrella pictures are 96x88 with her in the same spot as in a 48x64 picture: they reach this far past it
+    // (art pixels; same numbers as the player's umbrella pictures)
+    private static final float UMBRELLA_PAD_SIDE = 24f, UMBRELLA_PAD_BOTTOM = 6f;
 
     private final ArrayDeque<Vector2> trail = new ArrayDeque<>();   // the player's footsteps, oldest first
     private float x, y;              // same meaning as Player x/y (picture drawn from x - 16, y - 16)
@@ -36,12 +60,21 @@ public class Follower {
     private float stateTime = 0f;
 
     public Follower(String name) {
-        frontStand = frame(name + "_frontstand");
-        backStand = frame(name + "_backstand");
-        rightStand = frame(name + "_right2");
-        walkFront = new Animation<>(FRAME_TIME, frame(name + "_front1"), frontStand, frame(name + "_front2"), frontStand);
-        walkBack = new Animation<>(FRAME_TIME, frame(name + "_back1"), backStand, frame(name + "_back2"), backStand);
-        walkRight = new Animation<>(FRAME_TIME, frame(name + "_right1"), frame(name + "_right2"), frame(name + "_right3"), rightStand);
+        normal = new Outfit(name);
+        boolean hasRaincoat = Gdx.files.internal("sprites/" + name + "_raincoat_frontstand.png").exists();
+        raincoat = hasRaincoat ? new Outfit(name + "_raincoat") : null;
+        boolean hasUmbrella = Gdx.files.internal("sprites/" + name + "_umbrella_frontstand.png").exists();
+        umbrella = hasUmbrella ? new Outfit(name + "_umbrella") : null;
+    }
+
+    // she wears her raincoat while the player wears his (back to her normal clothes when he takes it off)
+    public void setRaincoat(boolean on) {
+        inRaincoat = on;
+    }
+
+    // she opens her umbrella while the player has his open
+    public void setUmbrella(boolean on) {
+        withUmbrella = on;
     }
 
     private TextureRegion frame(String file) {
@@ -122,15 +155,25 @@ public class Follower {
 
     // drawn exactly like the player: 64x64 from (x - 16, y - 16), flipped when facing left
     public void draw(SpriteBatch batch) {
+        boolean big = withUmbrella && umbrella != null;
+        Outfit o = big ? umbrella : inRaincoat && raincoat != null ? raincoat : normal;
         TextureRegion frame;
         boolean flip = false;
         if (facingX != 0) {
-            frame = moving ? walkRight.getKeyFrame(stateTime, true) : rightStand;
+            frame = moving ? o.walkRight.getKeyFrame(stateTime, true) : o.rightStand;
             flip = facingX < 0;
         } else if (facingY > 0) {
-            frame = moving ? walkBack.getKeyFrame(stateTime, true) : backStand;
+            frame = moving ? o.walkBack.getKeyFrame(stateTime, true) : o.backStand;
         } else {
-            frame = moving ? walkFront.getKeyFrame(stateTime, true) : frontStand;
+            frame = moving ? o.walkFront.getKeyFrame(stateTime, true) : o.frontStand;
+        }
+        if (big) {
+            // umbrella pictures: bigger, drawn so she stands where she always does (same scale: 64/48 wide, 1 tall)
+            float sx = 64f / 48f;
+            float w = frame.getRegionWidth() * sx, h = frame.getRegionHeight();
+            float left = x - 16 - UMBRELLA_PAD_SIDE * sx;
+            batch.draw(frame, left + (flip ? w : 0), y - 16 - UMBRELLA_PAD_BOTTOM, flip ? -w : w, h);
+            return;
         }
         batch.draw(frame, x - 16 + (flip ? 64 : 0), y - 16, flip ? -64 : 64, 64);
     }

@@ -156,7 +156,15 @@ public class JeepneyScreen {
     // waiting + riding, in game minutes, for a ride this long on a day with this service
     public static float rideMinutes(float distance, DaySettings.Jeepneys service) {
         float wait = service == DaySettings.Jeepneys.DELAYED ? DELAYED_WAIT : WAIT_MINUTES;
-        return wait + distance / JEEPNEY_SPEED;
+        return (wait + distance / JEEPNEY_SPEED) * clockScale;   // follows the clock speed, so riding stays 3x walking
+    }
+
+    // these ride times were balanced for a clock running 1 game minute per real second. The game sets
+    // this to (game minutes per real second), e.g. 0.5 when the clock runs half that fast.
+    private static float clockScale = 1f;
+
+    public static void setClockScale(float gameMinutesPerSecond) {
+        clockScale = gameMinutesPerSecond;
     }
 
     private boolean running() {

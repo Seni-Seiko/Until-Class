@@ -42,7 +42,8 @@ public class TutorialHints {
     private static final float SPRINT_TIME = 0.8f;    // sprint this long to finish the SHIFT tip
     private static final float GAP = 0.8f;            // pause before the next tip shows
     private static final float GIVE_UP = 30f;         // a tip goes away after this many seconds anyway
-    private static final float BOX_Y = 150f;          // from the bottom of the screen (above the pop-up lines and inventory)
+    private static final float BOX_Y = 160f;          // from the bottom of the screen (above the pop-up lines and inventory)
+    private static final float TEXT_SCALE = 1.5f;     // the tips are this much bigger than the objective text, to be noticed
     private static final float SPACE = 10f;           // between words and the key picture
     private static final float IN_TEXT_KEY_H = 30f;   // keys written inside the words ("[F]")
     // animation (there is no box, so it moves to catch the eye)
@@ -85,6 +86,11 @@ public class TutorialHints {
 
     public void stop() {
         step = -1;
+    }
+
+    // "Press [M] to open the map" again (Day 3: "Let me check the map")
+    public void showMap() {
+        showOnly(Hint.MAP);
     }
 
     // "Press [E] at the store to buy a snack" (the Day 1 store is close)
@@ -167,7 +173,7 @@ public class TutorialHints {
         Texture key = keys[step];
 
         // animation (no box): pops in big, then floats up and down and pulses white <-> yellow
-        float pop = 1f + POP_SIZE * Math.max(0f, 1f - shownTime / POP_TIME);
+        float pop = TEXT_SCALE * (1f + POP_SIZE * Math.max(0f, 1f - shownTime / POP_TIME));
         float bob = BOB_HEIGHT * (float) Math.sin(shownTime * BOB_SPEED);
         float pulse = 0.5f + 0.5f * (float) Math.sin(shownTime * PULSE_SPEED);   // 0..1
         Color color = new Color(Color.WHITE).lerp(PULSE_COLOR, pulse);

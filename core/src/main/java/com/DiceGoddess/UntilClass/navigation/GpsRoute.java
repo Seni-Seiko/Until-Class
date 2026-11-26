@@ -37,12 +37,12 @@ public class GpsRoute {
     private static final float GLOW_PX = 13f;          // glow thickness on screen
     private static final float DOT_SPACING_PX = 26f;   // moving dots along the route
     private static final float DOT_SPEED_PX = 40f;     // how fast they move (pixels per second)
-    private static final float ICON_PX = 9f;           // icon circle radius on screen
-    private static final float MARKER_PX = 40f;        // pin markers (school) drawn this tall on the full map
+    private static final float ICON_PX = 14f;          // icon circle radius on screen (full map; the minimap draws them smaller)
+    private static final float MARKER_PX = 64f;        // pin markers (school) drawn this tall on the full map
     private static final float BOB_PX = 6f;            // how high the pin bobs (pixels)
     private static final float BOB_SPEED = 3f;         // how fast it bobs
     private static final float RIPPLE_TIME = 1.4f;     // seconds for one ripple on the ground under the pin
-    private static final float CLICK_PX = 16f;         // how close a click must be to an icon
+    private static final float CLICK_PX = 22f;         // how close a click must be to an icon
     private static final float ARRIVE = 110f;          // the route clears when you are this close (game units)
     private static final float OFF_ROUTE = 100f;       // further than this from the line: find a new route
     private static final float CHECK_TIME = 0.25f;     // how often the route is checked (seconds)

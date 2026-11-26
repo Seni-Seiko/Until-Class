@@ -32,6 +32,7 @@ public class SoundManager {
 
     private final EnumMap<LoopSound, Music> loops = new EnumMap<>(LoopSound.class);
     private final EnumMap<LoopSound, Float> loopFade = new EnumMap<>(LoopSound.class);  // 0 = silent, 1 = full
+    private final EnumMap<LoopSound, Float> loopScale = new EnumMap<>(LoopSound.class); // extra volume from requestLoop
     private final EnumSet<LoopSound> requested = EnumSet.noneOf(LoopSound.class);
     private final EnumSet<LoopSound> started = EnumSet.noneOf(LoopSound.class);   // already played since it was last silent
 
@@ -124,7 +125,13 @@ public class SoundManager {
 
     // keep this loop playing this frame
     public void requestLoop(LoopSound loop) {
+        requestLoop(loop, 1f);
+    }
+
+    // keep this loop playing this frame, at this part of its usual volume (0.5 = half as loud)
+    public void requestLoop(LoopSound loop, float volumeScale) {
         requested.add(loop);
+        loopScale.put(loop, volumeScale);
     }
 
     // true once a play-once sound has played to the end (until it fades out and resets)
@@ -156,7 +163,8 @@ public class SoundManager {
                     music.play();
                     started.add(loop);
                 }
-                music.setVolume(fade * loop.getVolume() * (loop.isMusic() ? musicVolume : sfxVolume));
+                music.setVolume(fade * loop.getVolume() * loopScale.getOrDefault(loop, 1f)
+                    * (loop.isMusic() ? musicVolume : sfxVolume));
             } else if (started.contains(loop)) {
                 music.stop();    // fully faded out: next time it starts again from the beginning
                 started.remove(loop);

@@ -71,6 +71,11 @@ public class MapTalk {
         current = null;
     }
 
+    // the words of the line on screen now, or "" (the game reacts to some lines, e.g. "Let me check the map")
+    public String currentText() {
+        return current == null ? "" : current.getText();
+    }
+
     public boolean isTalking() {
         return current != null;
     }
