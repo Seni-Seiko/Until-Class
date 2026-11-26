@@ -21,6 +21,8 @@ public class Player implements Collidable {
     private float speed;
     private float exhaustionTimer = 0f;
     private static final float EXHAUSTION_DURATION = 2f;
+    private static final float SPRINT_RESUME = 20f;   // after running out: stamina needed before you can sprint again
+    private boolean needsRest = false;                // ran out, and not back up to SPRINT_RESUME yet
 
 
     private float width = 32;
@@ -92,6 +94,7 @@ public class Player implements Collidable {
         stamina = maxStamina;
         exhaustionLocked = false;
         exhaustionTimer = 0f;
+        needsRest = false;
         regenDelayTimer = 0f;
         wasSprinting = false;
         moving = false;
@@ -263,7 +266,10 @@ public class Player implements Collidable {
             }
         }
 
-        boolean sprinting = moving && shiftPressed && !exhaustionLocked && stamina > 0;
+        // after running out, sprinting stays off until stamina is back up to SPRINT_RESUME (otherwise holding SHIFT
+        // would sprint on the first bit of stamina, drain it straight back to 0, and keep you stuck at 0)
+        if (needsRest && stamina >= SPRINT_RESUME) needsRest = false;
+        boolean sprinting = moving && shiftPressed && !exhaustionLocked && !needsRest && stamina > 0;
 
         if (!exhaustionLocked) {
             if (wasSprinting && !shiftPressed && stamina > 0) {
@@ -290,6 +296,7 @@ public class Player implements Collidable {
                 stamina = 0;
                 exhaustionLocked = true;
                 exhaustionTimer = EXHAUSTION_DURATION;
+                needsRest = true;   // no sprinting until SPRINT_RESUME
             }
         }
 

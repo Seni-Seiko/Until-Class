@@ -24,7 +24,7 @@ Mother: Buy what you need there, then go straight to school. Here's some money.
 Lily: Shopping before school? Best day ever.
 Andrew: It's not shopping, it's supplies.
 Lily: Supplies shopping.
-prompt: Buy supplies at the market, then get to school.
+prompt: Get to school before 7:30.
 
 // ---- POP-UP LINES (see day1.txt for the events) ----
 

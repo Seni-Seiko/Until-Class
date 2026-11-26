@@ -62,6 +62,7 @@ public class HowToPlayScreen {
     };
     private static final String[][] STATUSES = {
         {"ui/hurt.png", "HURT", "Cars"}, {"ui/soaked.png", "SOAKED", "Rain"}, {"ui/icon_slowed.png", "SLOWED", "Floods"},
+        {"ui/limited_vision_icon.png", "VISION", "Darkness"},   // LIMITED VISION in the game (short name to fit)
     };
 
     private final OrthographicCamera camera = new OrthographicCamera();
@@ -198,14 +199,16 @@ public class HowToPlayScreen {
         rect(TITLE, x, 366f, w, 34f);
         boldFont.setColor(CREAM);
         boldFont.draw(batch, "WATCH OUT", x + 12f, 383f + boldFont.getCapHeight() / 2f);
+        // all the statuses in one row across the page (4 now: a little smaller and closer than 3 would be)
+        float gap = w / STATUSES.length;
         for (int i = 0; i < STATUSES.length; i++) {
-            float cx = 754f + i * 130f;
+            float cx = x + gap * (i + 0.5f);
             float bob = BOB_HEIGHT * (float) Math.sin(time * BOB_SPEED + i * 1.2f);
-            batch.draw(statusIcons[i], cx - 32f, 286f + bob, 64f, 64f);
+            batch.draw(statusIcons[i], cx - 28f, 290f + bob, 56f, 56f);
             boldFont.setColor(TEXT);
-            boldFont.draw(batch, STATUSES[i][1], cx - 60f, 270f, 120f, Align.center, false);
+            boldFont.draw(batch, STATUSES[i][1], cx - gap / 2f, 270f, gap, Align.center, false);
             textFont.setColor(GREY);
-            textFont.draw(batch, STATUSES[i][2], cx - 60f, 244f, 120f, Align.center, false);
+            textFont.draw(batch, STATUSES[i][2], cx - gap / 2f, 244f, gap, Align.center, false);
         }
         centered(textFont, "Use your items [F] to fix them.", TEXT, 200f);
         centered(textFont, "Check the map [M] for a safe road.", TEXT, 172f);

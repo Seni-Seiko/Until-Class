@@ -23,6 +23,8 @@ public class Follower {
     private static final float CATCH_UP = 6f;          // the further behind, the faster: speed = gap x this (up to MAX_SPEED)
     private static final float TOO_FAR = 700f;         // further than this (straight line): she jumps to right behind the player
     private static final float FRAME_TIME = 0.15f;     // same as the player's walk animation
+    private static final float DIRECTION_SMOOTH = 10f; // how fast her facing follows a new direction (higher = quicker)
+    private static final float TURN_MARGIN = 1.3f;     // the new direction must be this much stronger before she turns
     // --------------------------------------------
 
     private final ArrayList<Texture> textures = new ArrayList<>();
@@ -58,6 +60,7 @@ public class Follower {
     private int facingX = 0, facingY = -1;
     private boolean moving = false;
     private float stateTime = 0f;
+    private float smoothDx = 0f, smoothDy = -1f;   // her walking direction, averaged over the last few frames
 
     public Follower(String name) {
         normal = new Outfit(name);
@@ -93,6 +96,8 @@ public class Follower {
         lastStepY = playerY;
         facingX = 0;
         facingY = -1;
+        smoothDx = 0f;
+        smoothDy = -1f;
         moving = false;
     }
 
@@ -138,17 +143,26 @@ public class Follower {
             }
         }
 
-        // which way she is walking (for the picture)
+        // which way she is walking (for the picture). Walking diagonally, the sideways and up/down parts are
+        // almost equal, so going by one frame made her flip between pictures every frame. Instead: her
+        // direction is averaged over the last few frames, and she only turns when the new way is clearly stronger.
         float dx = x - startX, dy = y - startY;
         moving = dx * dx + dy * dy > 0.01f;
         if (moving) {
             stateTime += delta;
-            if (Math.abs(dx) > Math.abs(dy)) {
-                facingX = dx > 0 ? 1 : -1;
+            float blend = Math.min(1f, delta * DIRECTION_SMOOTH);
+            smoothDx += (dx - smoothDx) * blend;
+            smoothDy += (dy - smoothDy) * blend;
+            float ax = Math.abs(smoothDx), ay = Math.abs(smoothDy);
+            boolean facingSideways = facingX != 0;
+            // keep the current facing unless the other direction wins by TURN_MARGIN
+            boolean sideways = facingSideways ? ax * TURN_MARGIN >= ay : ax > ay * TURN_MARGIN;
+            if (sideways) {
+                facingX = smoothDx > 0 ? 1 : -1;
                 facingY = 0;
             } else {
                 facingX = 0;
-                facingY = dy > 0 ? 1 : -1;
+                facingY = smoothDy > 0 ? 1 : -1;
             }
         }
     }
