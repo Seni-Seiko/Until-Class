@@ -57,7 +57,7 @@ public class TitleMenu {
 
     // the main title screen
     public TitleMenu() {
-        this(new String[]{"NEW GAME", "HOW TO PLAY", "CREDITS", "QUIT GAME"});
+        this(new String[]{"NEW GAME", "HOW TO PLAY", "OPTIONS", "QUIT GAME"});
     }
 
     // a menu with your own words, e.g. the pause menu

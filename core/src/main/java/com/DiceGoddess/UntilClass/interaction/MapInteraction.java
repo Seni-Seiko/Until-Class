@@ -2,7 +2,7 @@ package com.DiceGoddess.UntilClass.interaction;
 
 import com.badlogic.gdx.math.Rectangle;
 
-// A rectangle from the Tiled "interactions" object layer.
+// A rectangle from the Tiled "interactions" object layer. for easy edits acees and open home.tmx on tiled directly and adjsut the interactions layer
 // type    = what happens when you press E (right now only "shop")
 // shopId  = which shop to open (only used when type is "shop")
 public class MapInteraction {

@@ -77,13 +77,21 @@ public class SoundManager {
     }
 
     // the file to load: the path as written, or the same name as .ogg / .mp3 / .wav
-    // (so a sound can be swapped for a smaller format without changing the code). null if none exists.
+    // (so a sound can be swapped for a smaller format without changing the code), also with spaces
+    // instead of underscores in the file name ("day2_loading screen.mp3"). null if none exists.
     private static String findFile(String path) {
         if (Gdx.files.internal(path).exists()) return path;
         int dot = path.lastIndexOf('.');
         String base = dot > 0 ? path.substring(0, dot) : path;
-        for (String ext : new String[]{".ogg", ".mp3", ".wav"}) {
-            if (Gdx.files.internal(base + ext).exists()) return base + ext;
+        int slash = base.lastIndexOf('/');
+        String spaced = base.substring(0, slash + 1) + base.substring(slash + 1).replace('_', ' ');
+        // "day2_loading_screen" -> also try "day2_loading screen" (only the last underscore)
+        int last = base.lastIndexOf('_');
+        String lastSpaced = last > slash ? base.substring(0, last) + " " + base.substring(last + 1) : base;
+        for (String b : new String[]{base, lastSpaced, spaced}) {
+            for (String ext : new String[]{".ogg", ".mp3", ".wav"}) {
+                if (Gdx.files.internal(b + ext).exists()) return b + ext;
+            }
         }
         Gdx.app.log("Sound", "missing file, skipped: " + path);
         return null;
@@ -99,6 +107,19 @@ public class SoundManager {
 
         lastPlayId.put(effect, sound.play(effect.getVolume() * sfxVolume));
         cooldowns.put(effect, effect.getCooldown());
+    }
+
+    // stops a one-shot sound that is still playing (e.g. a voice when its line is done)
+    public void stop(SoundEffect effect) {
+        Sound sound = sounds.get(effect);
+        Long id = lastPlayId.get(effect);
+        if (sound != null && id != null) sound.stop(id);
+        lastPlayId.remove(effect);
+    }
+
+    // stop() from any screen
+    public static void stopUi(SoundEffect effect) {
+        if (instance != null) instance.stop(effect);
     }
 
     // keep this loop playing this frame

@@ -42,17 +42,28 @@ public class CutsceneScreen {
     private static final float FADE_TIME = 0.4f;            // fade in from black when the background changes
     private static final float INPUT_DELAY = 0.25f;         // ignore clicks right after a scene starts
 
-    private static final float BOX_X = 40f, BOX_Y = 24f, BOX_W = 1200f, BOX_H = 190f;
+    // the dialogue box (story/cutscene_dialogue.png, 1664x264, drawn at this size)
+    private static final float BOX_X = 40f, BOX_Y = 24f, BOX_W = 1200f, BOX_H = BOX_W * 264f / 1664f;
     private static final float TEXT_PAD = 40f;              // gap between the box edge and the words
-    private static final float NAME_W_PAD = 24f, NAME_H = 46f;
+    // the nameplate (story/cutscene_nameplate.png, 288x64) on the box's upper left, with the speaker's name
+    private static final float NAME_W = 208f, NAME_H = 46f; // same scale as the box; wider for long names
+    private static final float NAME_X = BOX_X + 24f;        // left edge of the nameplate
+    private static final float NAME_OVERLAP = 8f;           // the nameplate sits this far down over the box's top edge
+    private static final float NAME_W_PAD = 18f;            // space left and right of the name
+
+    private static final Color BOX_TEXT = Color.valueOf("3D2A5A");     // dark purple, on the cream box
+    private static final Color NARRATOR_TEXT = Color.valueOf("6B5A86");
+    private static final Color NAME_TEXT = Color.valueOf("FFF8D9");    // cream, on the purple nameplate
+    private static final Color HINT_TEXT = Color.valueOf("8F8D80");    // grey: "What should we do?", the continue hint
+    private static final Color PICKED = Color.valueOf("B85C52");       // the choice under the cursor
 
     private static final float CHARACTER_HEIGHT = 380f;     // every character is drawn this tall (any picture size works)
     private static final float CHARACTER_EDGE = 130f;       // gap from the screen side
     private static final float CHARACTER_Y = BOX_Y + BOX_H - 6f; // feet just on top of the box
     private static final float NOT_TALKING = 0.55f;         // the one not talking is darker
 
-    private static final int FONT_SIZE = 28;
-    private static final int NAME_FONT_SIZE = 30;
+    private static final int FONT_SIZE = 32;        // PixelOperator, the lines
+    private static final int NAME_FONT_SIZE = 32;   // PixelOperator-Bold, the name on the nameplate
     private static final int CONTINUE_HINT_LINES = 2;   // the "to continue" hint stays for this many lines
     // --------------------------------------------------
 
@@ -67,6 +78,7 @@ public class CutsceneScreen {
     private final ShapeRenderer shape = new ShapeRenderer();
     private final BitmapFont font;
     private final BitmapFont nameFont;
+    private final Texture dialogueBox, nameplate;
     private int continueHintLines = 0;   // lines left to show the "to continue" hint on
     private final GlyphLayout layout = new GlyphLayout();
     private final Vector3 mouse = new Vector3();
@@ -87,6 +99,8 @@ public class CutsceneScreen {
 
     private StoryLine saying;      // the line in the box right now
     private float typed;           // how many letters of it are showing
+    private SoundEffect voice;     // the speaker's talking sound while the line types out, or null
+    private boolean radioOn;       // the radio sound already played in this cutscene (once only)
 
     private StoryLine choosing;    // not null while the player picks an option
     private int hover = 0;
@@ -101,8 +115,12 @@ public class CutsceneScreen {
 
     public CutsceneScreen(StoryScript script) {
         this.script = script;
-        font = makeFont(FONT_SIZE, 2);
-        nameFont = makeFont(NAME_FONT_SIZE, 3);
+        font = makeFont("fonts/PixelOperator.ttf", FONT_SIZE);
+        nameFont = makeFont("fonts/PixelOperator-Bold.ttf", NAME_FONT_SIZE);
+        dialogueBox = new Texture("story/cutscene_dialogue.png");
+        dialogueBox.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        nameplate = new Texture("story/cutscene_nameplate.png");
+        nameplate.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
     }
 
     // ---- what the game calls ----
@@ -128,6 +146,7 @@ public class CutsceneScreen {
         dayOver = false;
         choosing = null;
         saying = null;
+        radioOn = false;
         leftCharacter = null;
         rightCharacter = null;
         inputDelay = INPUT_DELAY;
@@ -141,12 +160,22 @@ public class CutsceneScreen {
 
         inputDelay -= delta;
         fadeTimer = Math.max(0f, fadeTimer - delta);
-        if (saying != null) typed += TYPE_SPEED * delta;
+        if (saying != null) {
+            typed += TYPE_SPEED * delta;
+            if (typed >= saying.getText().length()) stopVoice();   // done typing: the voice stops
+        }
 
         if (choosing != null) updateChoice();
-        else if (inputDelay <= 0f && nextPressed()) next();
+        else if (inputDelay <= 0f && nextPressed()) {
+            SoundManager.playUi(SoundEffect.DIALOGUE_SKIP);
+            next();
+        }
 
-        if (finished) return true;
+        if (finished) {
+            stopVoice();
+            stopRadio();
+            return true;
+        }
         draw();
         return false;
     }
@@ -226,6 +255,7 @@ public class CutsceneScreen {
     private void say(StoryLine line) {
         saying = line;
         typed = 0f;
+        startVoice(line.getSpeaker());
 
         String who = pictureName(line.getSpeaker());
         if (character(who) == null) return;   // Radio, Narrator, or no art yet: nobody changes
@@ -233,11 +263,42 @@ public class CutsceneScreen {
         else rightCharacter = who;
     }
 
+    // the speaker's talking sound: Andrew, Lily, or everyone else (Mother, Lola...); Narrator and Radio are quiet
+    private void startVoice(String speaker) {
+        stopVoice();
+        String who = speaker.trim().toLowerCase();
+        if (who.equals("radio")) {
+            // the radio comes on: its sound plays once (not again for the next Radio lines in this cutscene)
+            if (!radioOn) SoundManager.playUi(SoundEffect.RADIO);
+            radioOn = true;
+            return;
+        }
+        if (who.equals("narrator")) return;
+        voice = who.equals("andrew") ? SoundEffect.ANDREW_TALK
+            : who.equals("lily") ? SoundEffect.LILY_TALK
+            : SoundEffect.OTHER_TALK;
+        SoundManager.playUi(voice);
+    }
+
+    // the cutscene is over: the radio goes quiet
+    private void stopRadio() {
+        if (radioOn) SoundManager.stopUi(SoundEffect.RADIO);
+        radioOn = false;
+    }
+
+    private void stopVoice() {
+        if (voice == null) return;
+        SoundManager.stopUi(voice);
+        voice = null;
+    }
+
     private void next() {
         if (saying != null && typed < saying.getText().length()) {
             typed = saying.getText().length();   // first click: show the whole line
+            stopVoice();
             return;
         }
+        stopVoice();
         continueHintLines = Math.max(0, continueHintLines - 1);   // one more line read
         runUntilSomethingToShow();
     }
@@ -286,6 +347,7 @@ public class CutsceneScreen {
         }
         if (!pick) return;
 
+        SoundManager.playUi(SoundEffect.DIALOGUE_SKIP);
         String target = choosing.getTargets()[hover];
         choosing = null;
         startScene(target);
@@ -321,19 +383,19 @@ public class CutsceneScreen {
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        shape.begin(ShapeRenderer.ShapeType.Filled);
         if (fadeTimer > 0f) {
+            shape.begin(ShapeRenderer.ShapeType.Filled);
             shape.setColor(0f, 0f, 0f, fadeTimer / FADE_TIME);
             shape.rect(0, 0, SCREEN_W, SCREEN_H);
+            shape.end();
         }
-        drawBoxShapes();
-        shape.end();
-        Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batch.begin();
+        drawBox();
         if (choosing != null) drawChoiceText();
         else drawLineText();
         batch.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
     // the whole picture, as big as fits, centred (dark bars on the sides if it is not 16:9)
@@ -369,29 +431,20 @@ public class CutsceneScreen {
         batch.setColor(Color.WHITE);
     }
 
-    private void drawBoxShapes() {
-        shape.setColor(0.06f, 0.06f, 0.12f, 0.88f);
-        shape.rect(BOX_X, BOX_Y, BOX_W, BOX_H);
+    // the dialogue box picture, and the nameplate on its upper left with the speaker's name
+    private void drawBox() {
+        batch.setColor(Color.WHITE);
+        batch.draw(dialogueBox, BOX_X, BOX_Y, BOX_W, BOX_H);
 
         String name = speakerLabel();
         if (name != null) {
             layout.setText(nameFont, name);
-            shape.rect(BOX_X + 20f, BOX_Y + BOX_H, layout.width + NAME_W_PAD * 2, NAME_H);
-        }
-
-        // white border
-        shape.setColor(Color.WHITE);
-        float t = 3f;
-        shape.rect(BOX_X, BOX_Y, BOX_W, t);
-        shape.rect(BOX_X, BOX_Y + BOX_H - t, BOX_W, t);
-        shape.rect(BOX_X, BOX_Y, t, BOX_H);
-        shape.rect(BOX_X + BOX_W - t, BOX_Y, t, BOX_H);
-
-        // blinking arrow when the line is done: click for more
-        boolean done = choosing == null && saying != null && typed >= saying.getText().length();
-        if (done && (System.currentTimeMillis() / 400) % 2 == 0) {
-            float ax = BOX_X + BOX_W - 40f, ay = BOX_Y + 26f;
-            shape.triangle(ax - 10f, ay + 12f, ax + 10f, ay + 12f, ax, ay);
+            float w = Math.max(NAME_W, layout.width + NAME_W_PAD * 2);   // long names stretch the plate
+            float y = BOX_Y + BOX_H - NAME_OVERLAP;
+            batch.draw(nameplate, NAME_X, y, w, NAME_H);
+            nameFont.setColor(NAME_TEXT);
+            nameFont.draw(batch, name, NAME_X, y + NAME_H / 2f + nameFont.getCapHeight() / 2f, w, Align.center, false);
+            nameFont.setColor(Color.WHITE);
         }
     }
 
@@ -405,17 +458,11 @@ public class CutsceneScreen {
     private void drawLineText() {
         if (saying == null) return;
 
-        String name = speakerLabel();
-        if (name != null) {
-            nameFont.setColor(1f, 0.75f, 0.3f, 1f);
-            nameFont.draw(batch, name, BOX_X + 20f + NAME_W_PAD, BOX_Y + BOX_H + NAME_H - 10f);
-        }
-
         String text = saying.getText();
         String shown = text.substring(0, Math.min(text.length(), (int) typed));
         float width = BOX_W - TEXT_PAD * 2;
         boolean narrator = saying.getSpeaker().equalsIgnoreCase("narrator");
-        font.setColor(narrator ? new Color(0.85f, 0.85f, 1f, 1f) : Color.WHITE);
+        font.setColor(narrator ? NARRATOR_TEXT : BOX_TEXT);
         font.draw(batch, shown, BOX_X + TEXT_PAD, BOX_Y + BOX_H - TEXT_PAD, width,
             narrator ? Align.center : Align.left, true);
 
@@ -423,7 +470,7 @@ public class CutsceneScreen {
         if (continueHintLines > 0) {
             float oldX = font.getData().scaleX, oldY = font.getData().scaleY;
             font.getData().setScale(oldX * 0.7f, oldY * 0.7f);
-            font.setColor(1f, 0.85f, 0.4f, 0.9f);
+            font.setColor(HINT_TEXT);
             String hint = "[SPACE] / [ENTER] / [CLICK] to continue";
             float hintW = KeyText.width(font, hint, 26f);
             KeyText.draw(batch, font, hint, BOX_X + BOX_W - 70f - hintW, BOX_Y + 30f, 26f);
@@ -434,11 +481,11 @@ public class CutsceneScreen {
 
     private void drawChoiceText() {
         String[] options = choosing.getOptions();
-        font.setColor(0.8f, 0.8f, 0.8f, 1f);
+        font.setColor(HINT_TEXT);
         font.draw(batch, "What should we do?", BOX_X + TEXT_PAD, BOX_Y + BOX_H - TEXT_PAD + 4f);
         for (int i = 0; i < options.length; i++) {
             boolean on = i == hover;
-            font.setColor(on ? new Color(1f, 0.85f, 0.3f, 1f) : Color.WHITE);
+            font.setColor(on ? PICKED : BOX_TEXT);
             font.draw(batch, (on ? "> " : "  ") + options[i], BOX_X + TEXT_PAD, optionY(i));
         }
         font.setColor(Color.WHITE);
@@ -519,13 +566,12 @@ public class CutsceneScreen {
         return region;
     }
 
-    private BitmapFont makeFont(int size, int border) {
-        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal("fonts/menu.ttf"));
+    // a Pixel Operator font, no outline (dark text on the cream box), coloured when drawn
+    private BitmapFont makeFont(String path, int size) {
+        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal(path));
         FreeTypeFontGenerator.FreeTypeFontParameter p = new FreeTypeFontGenerator.FreeTypeFontParameter();
         p.size = size;
         p.color = Color.WHITE;
-        p.borderWidth = border;
-        p.borderColor = Color.BLACK;
         p.minFilter = Texture.TextureFilter.Nearest;
         p.magFilter = Texture.TextureFilter.Nearest;
         BitmapFont f = gen.generateFont(p);
@@ -544,5 +590,7 @@ public class CutsceneScreen {
         shape.dispose();
         font.dispose();
         nameFont.dispose();
+        dialogueBox.dispose();
+        nameplate.dispose();
     }
 }

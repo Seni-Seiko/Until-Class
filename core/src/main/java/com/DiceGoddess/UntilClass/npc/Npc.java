@@ -3,7 +3,7 @@ package com.DiceGoddess.UntilClass.npc;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 
-// One person standing on the map (a vendor...). Placed like the player: (x, y) is the Tiled point,
+// One person standing on the map (a vendor...). Placed like the player: (x, y) is the Tiled point, adjust if ganahan i isbog sa tiled,
 // and the picture is drawn the same size as the player.
 public class Npc {
 

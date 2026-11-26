@@ -34,6 +34,43 @@ public class GameState {
     // something risky happened (time = the clock, e.g. "7:12 AM")
     public void addRisk(String time, String what) {
         riskLog.add(time + "  " + what);
+        allRisks.add("D" + day + " " + time + "  " + what);
+    }
+
+    // ---- the whole game, for the summary after the last day (cleared by newGame()) ----
+    public enum Ending { STAYED_HOME, TURNED_BACK, WENT_TO_SCHOOL }
+
+    public final ArrayList<String> allRisks = new ArrayList<>();   // "D3 6:56 AM  Walked into floodwater"
+    public final java.util.LinkedHashSet<String> allItemsHelped = new java.util.LinkedHashSet<>();
+    public int daysAtSchool = 0;     // days the player reached school
+    public int daysOnTime = 0;       // ...and of those, on time
+    public int totalSpent = 0;
+    public int totalCarHits = 0;
+    public Ending ending = Ending.STAYED_HOME;   // how the last day ended
+    public boolean ownsRadio = false;   // bought one: from then on it can be packed in the go-bag every morning
+
+    public void newGame() {
+        ownsRadio = false;
+        allRisks.clear();
+        allItemsHelped.clear();
+        daysAtSchool = 0;
+        daysOnTime = 0;
+        totalSpent = 0;
+        totalCarHits = 0;
+        ending = Ending.STAYED_HOME;
+    }
+
+    // a day is over: add it to the totals. wentHome = the day ended by turning back home (Day 5)
+    public void endDay(boolean wentHome) {
+        totalSpent += moneySpentToday;
+        totalCarHits += carHits;
+        allItemsHelped.addAll(itemsHelped);
+        boolean atSchool = !arrivalTime.isEmpty() && !wentHome;
+        if (atSchool) {
+            daysAtSchool++;
+            if (!arrivedLate) daysOnTime++;
+        }
+        ending = wentHome ? Ending.TURNED_BACK : atSchool ? Ending.WENT_TO_SCHOOL : Ending.STAYED_HOME;
     }
 
     // pay for something. returns false (and pays nothing) if there isn't enough money

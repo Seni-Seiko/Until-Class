@@ -29,6 +29,7 @@ public class InventoryHud {
     private static final float KEY_H = 28f;         // key pictures in the item label ("[F] use")
     private static final float TEXT_GAP = 14f;      // between the slots and the words beside / above them
     private static final float MESSAGE_TIME = 2.2f; // "+35 stamina" etc. stays this long
+    private static final float MESSAGE_HEIGHT = 0.62f; // how high it is: 0.5 = middle of the screen (the player), 1 = top
     // the picked slot pops out of the bar
     private static final float SELECTED_GROW = 1.2f;  // 20% bigger than the other slots
     private static final float SELECTED_LIFT = 10f;   // and raised this many pixels
@@ -160,11 +161,11 @@ public class InventoryHud {
             KeyText.draw(batch, font, label, barX(screenW) + barW() + TEXT_GAP, BOTTOM + barH() / 2f, KEY_H);
         }
 
-        // short message, centred just above the bar ("+35 stamina")
+        // short message, centred a little above the player ("+35 stamina")
         if (messageTimer > 0f) {
             layout.setText(font, message);
             font.setColor(messageColor.r, messageColor.g, messageColor.b, Math.min(1f, messageTimer / 0.4f));
-            font.draw(batch, message, (screenW - layout.width) / 2f, BOTTOM + barH() + TEXT_GAP + layout.height);
+            font.draw(batch, message, (screenW - layout.width) / 2f, screenH * MESSAGE_HEIGHT + layout.height / 2f);
         }
         font.setColor(Color.WHITE);
         batch.end();

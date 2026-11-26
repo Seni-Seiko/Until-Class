@@ -16,7 +16,7 @@ Mother: If it gets dangerous, stop and find a safe place.
 Andrew: Yes, Mom.
 Lily: We'll be careful!
 Lola: Here. For the road. Don't spend it all on snacks, Lily.
-prompt: Use the map (M) to find a safe way to school.
+prompt: Use the map [M] to find a safe way to school.
 
 // ---- POP-UP LINES (see day1.txt for the events) ----
 

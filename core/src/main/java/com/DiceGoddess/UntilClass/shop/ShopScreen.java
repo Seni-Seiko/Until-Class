@@ -320,6 +320,15 @@ public class ShopScreen {
             return;
         }
         ShopItem item = items().get(cursor);
+        // gear is one of each (a second Raincoat does nothing); Water, Snack and First Aid can be stocked up
+        if (isGear(item.name) && gameState.has(item.name)) {
+            showMessage("You already have a " + item.name + "!");
+            return;
+        }
+        if (item.name.equals(ItemCatalog.RADIO) && gameState.ownsRadio) {
+            showMessage("You already have a Radio at home!");
+            return;
+        }
         if (gameState.isBagFull()) {
             if (gameState.money < item.price) {
                 showMessage("Not enough money!");
@@ -331,9 +340,17 @@ public class ShopScreen {
             showMessage("Not enough money!");
         } else {
             gameState.bag.add(ItemCatalog.create(item.name));
+            if (item.name.equals(ItemCatalog.RADIO)) gameState.ownsRadio = true;   // it's at home from now on
+            SoundManager.playUi(SoundEffect.PURCHASE);
             boughtThisVisit = true;
             showMessage("Bought " + item.name + "!", green);
         }
+    }
+
+    // items you only ever need one of
+    private static boolean isGear(String name) {
+        return name.equals(ItemCatalog.UMBRELLA) || name.equals(ItemCatalog.RAINCOAT)
+            || name.equals(ItemCatalog.FLASHLIGHT) || name.equals(ItemCatalog.RADIO);
     }
 
     // true if something was bought since the shop was opened (the game plays the "buy" pop-up line)
@@ -355,6 +372,8 @@ public class ShopScreen {
             return;
         }
         gameState.bag.set(i, ItemCatalog.create(swapFor.name));
+        if (swapFor.name.equals(ItemCatalog.RADIO)) gameState.ownsRadio = true;   // it's at home from now on
+        SoundManager.playUi(SoundEffect.PURCHASE);
         boughtThisVisit = true;
         showMessage("Left your " + leaving.name + ", bought " + swapFor.name + "!", green);
         swapFor = null;

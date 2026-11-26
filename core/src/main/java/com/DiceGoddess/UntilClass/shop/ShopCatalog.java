@@ -26,7 +26,7 @@ public class ShopCatalog {
         add(new Shop("sari_2", "MANG TONYO'S STORE",
             item("Water", 15),
             item("Flashlight", 80),
-            item("Radio", 120)
+            item("Radio", 60)
         ));
 
         add(new Shop("sari_3", "CORNER SARI-SARI",
@@ -63,12 +63,13 @@ public class ShopCatalog {
         add(new Shop("sari_9", "CORNER VARIETY",
             item("Snack", 12),
             item("Umbrella", 35),
-            item("Radio", 120)
+            item("Radio", 60)
         ));
 
         add(new Shop("sari_11", "SUKI STORE",
             item("Water", 15),
-            item("Snack", 12)
+            item("Snack", 12),
+            item("Radio", 60)    // one of the stores closest to home, so the Radio is easy to find
         ));
 
         // market vendors (NPCs on the Tiled "npcs" layer, shop_id property)

@@ -118,11 +118,11 @@ public class StaminaBar {
         lastFillMidY = fillY + fillH / 2f;
     }
 
-    // the stamina as numbers ("73.4 / 100") in the middle of the bar. Call after draw().
+    // the stamina as a percentage ("73%") in the middle of the bar. Call after draw().
     public void drawNumber(SpriteBatch batch, BitmapFont font, Player player) {
         float screenWidth = Gdx.graphics.getWidth();
         float screenHeight = Gdx.graphics.getHeight();
-        String text = String.format("%.1f / %d", Math.max(0f, player.getStamina()), Math.round(player.getMaxStamina()));
+        String text = Math.round(Math.max(0f, player.getStamina()) / player.getMaxStamina() * 100f) + "%";
         numberLayout.setText(font, text);
 
         Matrix4 oldBatch = new Matrix4(batch.getProjectionMatrix());

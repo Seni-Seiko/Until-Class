@@ -18,11 +18,14 @@ import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 
-// "Pack Up Your Bag": the player picks 4 of the 8 items before the day starts.
+// "Pack Up Your Bag": the player picks 4 of the items at home before the day starts (the Radio is bought, not at home).
 public class GoBagScreen {
 
     // ---- the items you can pick: every item in ItemCatalog (edit them there) ----
+    // everything at home. The Radio is locked (dimmed) until the player has bought one at a store
     private static final Item[] ITEMS = ItemCatalog.all();
+    private static final float LOCKED_ALPHA = 0.25f;   // how faded a locked item is
+    private static final String RADIO_HINT = "You don't have one yet. Buy a Radio at the Suki Store near home.";
 
     // ---- change these numbers to adjust the look ----
     private static final float SCREEN_W = 1280f;
@@ -94,7 +97,8 @@ public class GoBagScreen {
     private int cursor = 0;           // which grid item the keyboard is on (0 to 7)
     private int selected = 0;         // which menu word is selected
     private float flashTimer = 0f;    // > 0 while the counter is red
-    private float messageTimer = 0f;  // > 0 while the School ID message shows
+    private float messageTimer = 0f;  // > 0 while the message shows
+    private String message = "";      // "Pack your School ID!" or "Buy a Radio at a store first!"
 
     private Color orange = new Color(1f, 0.6f, 0.2f, 1f);
     private Color red = new Color(1f, 0.25f, 0.25f, 1f);
@@ -228,17 +232,29 @@ public class GoBagScreen {
     // ---- actions ----
 
     // pack the item if it is not in the bag, unpack it if it is
+    private boolean locked(Item item) {
+        return item.name.equals(ItemCatalog.RADIO) && !gameState.ownsRadio;
+    }
+
     private void toggle(Item item) {
+        if (locked(item)) {
+            message = "Buy a Radio at a store first!";
+            messageTimer = MESSAGE_TIME;
+            return;
+        }
         if (gameState.isPacked(item)) {
             gameState.unpack(item);
         } else if (!gameState.pack(item)) {
             flashTimer = FLASH_TIME;  // bag is full: flash the counter red
+        } else {
+            SoundManager.playUi(SoundEffect.PURCHASE);   // packed it
         }
     }
 
     // returns 0 if the day can start, or -1 if School ID is missing
     private int tryStartDay() {
         if (!gameState.has("School ID")) {
+            message = "Pack your School ID!";
             messageTimer = MESSAGE_TIME;
             return -1;
         }
@@ -283,7 +299,7 @@ public class GoBagScreen {
         if (!onMenu) {
             int col = cursor % GRID_COLS;
             int row = cursor / GRID_COLS;
-            int rows = ITEMS.length / GRID_COLS;
+            int rows = (ITEMS.length + GRID_COLS - 1) / GRID_COLS;   // the last row can be part-full
             if (left) col = (col + GRID_COLS - 1) % GRID_COLS;
             if (right) col = (col + 1) % GRID_COLS;
             if (up && row > 0) row--;
@@ -291,7 +307,7 @@ public class GoBagScreen {
                 if (row < rows - 1) row++;
                 else { onMenu = true; selected = 0; }  // down from the bottom row goes to the menu
             }
-            cursor = row * GRID_COLS + col;
+            cursor = Math.min(row * GRID_COLS + col, ITEMS.length - 1);   // no item there: the last one
             if (enter) toggle(ITEMS[cursor]);
             return -1;
         }
@@ -411,12 +427,13 @@ public class GoBagScreen {
             200f, Align.center, false);
     }
 
-    // ITEMS page: the 8 items, 4 across and 2 down. packed ones are dimmed
+    // ITEMS page: the items at home, 4 across. packed ones are dimmed
     private void drawGrid() {
         for (int i = 0; i < ITEMS.length; i++) {
             boolean isCursor = !onMenu && i == cursor;
             batch.draw(isCursor ? slotSelected : slot, gridX(i), gridY(i), slotSize(), slotSize());
-            if (gameState.isPacked(ITEMS[i])) batch.setColor(1f, 1f, 1f, DIM_ALPHA);
+            if (locked(ITEMS[i])) batch.setColor(0.3f, 0.3f, 0.3f, LOCKED_ALPHA);   // not owned yet
+            else if (gameState.isPacked(ITEMS[i])) batch.setColor(1f, 1f, 1f, DIM_ALPHA);
             drawIcon(icons[i], gridX(i), gridY(i));
             batch.setColor(Color.WHITE);
         }
@@ -460,7 +477,8 @@ public class GoBagScreen {
         }
         y -= nameFont.getCapHeight() + 18f;
 
-        layout.setText(descFont, item.description, PAGE_TEXT, INFO_W, Align.left, true);   // Pixel Operator
+        String description = locked(item) ? RADIO_HINT : item.description;   // where to get it
+        layout.setText(descFont, description, locked(item) ? red : PAGE_TEXT, INFO_W, Align.left, true);   // Pixel Operator
         descFont.draw(batch, layout, INFO_X, y);
     }
 
@@ -492,7 +510,7 @@ public class GoBagScreen {
 
         if (messageTimer > 0) {
             tipFont.setColor(red);   // 210 Hayanbunpil, like the other tips
-            tipFont.draw(batch, "Pack your School ID!", 0, MESSAGE_Y, SCREEN_W, Align.center, false);
+            tipFont.draw(batch, message, 0, MESSAGE_Y, SCREEN_W, Align.center, false);
             tipFont.setColor(Color.WHITE);
         }
     }

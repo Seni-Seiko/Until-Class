@@ -6,7 +6,10 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
+import com.DiceGoddess.UntilClass.audio.SoundEffect;
+import com.DiceGoddess.UntilClass.audio.SoundManager;
 import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
@@ -31,28 +34,56 @@ public class JeepneyScreen {
     private static final float JEEPNEY_SPEED = 540f;      // game units per game minute (walking is 180: 3x faster)
     private static final float WAIT_MINUTES = 2f;         // waiting for the jeepney to come
     private static final float DELAYED_WAIT = 7f;         // waiting on a DELAYED day (rain)
-    // ---- look ----
+    // ---- look (ui/panel_jeepney_stops.png fills the 1280x720 screen; y counts up from the bottom) ----
     private static final float SCREEN_W = 1280f, SCREEN_H = 720f;
-    private static final float PANEL_W = 760f, PANEL_H = 560f;
-    private static final float ROW_H = 46f;
-    private static final float BUTTON_W = 220f, BUTTON_H = 56f;
+    private static final float DARKEN = 0.7f;                         // black over the game behind the panel
+    // left page (DESTINATION): the table under the STOP / ETA / FARE strip that is in the picture
+    private static final float TABLE_X = 188f, TABLE_RIGHT = 608f;    // left and right ends of the strip
+    private static final float TABLE_TOP = 496f;                      // bottom of the strip = top of the first row
+    private static final float ROW_H = 42f;
     private static final int MAX_ROWS = 7;
+    private static final float NAME_X = 200f, NAME_W = 196f;          // STOP column (long names get "...")
+    private static final float ETA_MID = 434f;                        // middle of the ETA column
+    private static final float FARE_X = 499f;                         // FARE column: coin, then the price
+    private static final float ROW_ICON = 20f;                        // coin size in the rows
+    // the money row at the bottom of the left page: thin line, "YOUR MONEY", coin + amount
+    private static final float MONEY_ROW_Y = 150f;                    // middle of the row
+    private static final float MONEY_LINE_ABOVE = 22f;
+    private static final float MONEY_ICON = 24f;
+    // right page (JEEPNEY STOP): "YOU ARE AT" + the stop name under the title, WALK and RIDE under the line
+    private static final float PAGE_R_X = 664f, PAGE_R_W = 440f;      // the right page, for centring
+    private static final float HERE_LABEL_Y = 530f;                   // top of "YOU ARE AT"
+    private static final float HERE_NAME_Y = 506f;                    // top of the stop name (just above the diamond)
+    private static final Color HERE_LABEL = Color.valueOf("8F8D80");  // "YOU ARE AT" in grey, like the line
+    // EXIT (ui/exit_button.png) in the upper right of the book, same place as the shop's
+    private static final float EXIT_X = 1098f, EXIT_Y = 611f, EXIT_SIZE = 36f;
+    private static final float NOTE_Y = 278f;                         // top of the rain / flood note, above the line
+    private static final float BUTTON_W = 176f, BUTTON_H = 76f;       // ui/walk_button.png and ride_button.png
+    private static final float WALK_X = 696f, RIDE_X = 908f, BUTTON_Y = 150f;
+    private static final float HOVER_DARK = 0.7f;                     // buttons get this dark under the mouse
+    private static final float MESSAGE_Y = 698f;                      // "Not enough money." etc., above the book
+    private static final int TEXT_SIZE = 24, BOLD_SIZE = 24, NOTE_SIZE = 16;
     // ----------------------------------------------
 
-    private static final Color ORANGE = new Color(1f, 0.75f, 0.3f, 1f);
-    private static final Color GREY = new Color(0.55f, 0.55f, 0.6f, 1f);
-    private static final Color RED = new Color(1f, 0.4f, 0.35f, 1f);
-    private static final Color GREEN = new Color(0.45f, 0.9f, 0.4f, 1f);
+    private static final Color PAGE_TEXT = Color.valueOf("3D2A5A");   // dark purple, like the page headers
+    private static final Color LINE = Color.valueOf("D8CFB2");        // thin lines between rows
+    private static final Color PICKED_ROW = Color.valueOf("B85C52");  // the picked stop's row
+    private static final Color CREAM = Color.valueOf("FFF8D9");       // text on the picked row
+    private static final Color FARE_OK = Color.valueOf("3D7A3A");     // a fare you can pay
+    private static final Color RED = Color.valueOf("C9483C");         // a fare you can't pay, flooded, messages
+    private static final Color GREY = Color.valueOf("9A9384");        // flooded stops
 
     private final GameState gameState;
     private final OrthographicCamera camera = new OrthographicCamera();
     private final FitViewport viewport = new FitViewport(SCREEN_W, SCREEN_H, camera);
     private final SpriteBatch batch = new SpriteBatch();
     private final ShapeRenderer shape = new ShapeRenderer();
-    private final BitmapFont font, smallFont;
+    private final BitmapFont font, boldFont, noteFont;   // Pixel Operator, no outline
+    private final BitmapFont tipFont;                    // messages above the book (outlined, like the shop's)
     private final GlyphLayout layout = new GlyphLayout();
     private final Vector3 mouse = new Vector3();
-    private final Texture coin;
+    private final Texture panel, coin, walkButton, rideButton, exitButton, pixel;
+    private int lastHovered = -1;   // row or button under the mouse last frame (for the hover sound)
 
     private boolean open = false;
     private JeepneyStop here;
@@ -72,19 +103,39 @@ public class JeepneyScreen {
 
     public JeepneyScreen(GameState gameState) {
         this.gameState = gameState;
-        font = makeFont(28, 2);
-        smallFont = makeFont(22, 2);
-        coin = new Texture("ui/money_icon.png");
+        font = makeFont("fonts/PixelOperator.ttf", TEXT_SIZE, 0);
+        boldFont = makeFont("fonts/PixelOperator-Bold.ttf", BOLD_SIZE, 0);
+        noteFont = makeFont("fonts/PixelOperator.ttf", NOTE_SIZE, 0);
+        tipFont = makeFont("fonts/PixelOperator-Bold.ttf", BOLD_SIZE, 2);
+        panel = loadTexture("ui/panel_jeepney_stops.png");
+        coin = loadTexture("ui/money_icon.png");
         coin.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        walkButton = loadTexture("ui/walk_button.png");
+        rideButton = loadTexture("ui/ride_button.png");
+        exitButton = loadTexture("ui/exit_button.png");
+        Pixmap white = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+        white.setColor(Color.WHITE);
+        white.fill();
+        pixel = new Texture(white);   // 1x1 white, for lines and the picked row
+        white.dispose();
     }
 
-    private BitmapFont makeFont(int size, int border) {
-        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal("fonts/menu.ttf"));
+    private Texture loadTexture(String path) {
+        Texture t = new Texture(path);
+        t.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        return t;
+    }
+
+    // a Pixel Operator font (border 0 = no outline), coloured when drawn
+    private BitmapFont makeFont(String path, int size, int border) {
+        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal(path));
         FreeTypeFontGenerator.FreeTypeFontParameter p = new FreeTypeFontGenerator.FreeTypeFontParameter();
         p.size = size;
         p.color = Color.WHITE;
-        p.borderWidth = border;
-        p.borderColor = Color.BLACK;
+        if (border > 0) {
+            p.borderWidth = border;
+            p.borderColor = Color.BLACK;
+        }
         p.minFilter = Texture.TextureFilter.Nearest;
         p.magFilter = Texture.TextureFilter.Nearest;
         BitmapFont f = gen.generateFont(p);
@@ -168,32 +219,33 @@ public class JeepneyScreen {
 
     // ---- where things are ----
 
-    private float panelX() {
-        return (SCREEN_W - PANEL_W) / 2f;
-    }
-
-    private float panelY() {
-        return (SCREEN_H - PANEL_H) / 2f;
-    }
-
     private float rowTop(int i) {
-        return panelY() + PANEL_H - 120f - i * ROW_H;
-    }
-
-    private float walkX() {
-        return panelX() + 40f;
-    }
-
-    private float rideX() {
-        return panelX() + PANEL_W - 40f - BUTTON_W;
-    }
-
-    private float buttonY() {
-        return panelY() + 30f;
+        return TABLE_TOP - i * ROW_H;
     }
 
     private boolean inside(float x, float y, float left, float bottom, float w, float h) {
         return x >= left && x <= left + w && y >= bottom && y <= bottom + h;
+    }
+
+    // the row under the mouse, or -1 (only when the list is showing)
+    private int rowUnderMouse() {
+        if (!running()) return -1;
+        for (int i = 0; i < choices.size(); i++) {
+            if (inside(mouse.x, mouse.y, TABLE_X, rowTop(i) - ROW_H, TABLE_RIGHT - TABLE_X, ROW_H)) return i;
+        }
+        return -1;
+    }
+
+    private boolean onWalk() {
+        return inside(mouse.x, mouse.y, WALK_X, BUTTON_Y, BUTTON_W, BUTTON_H);
+    }
+
+    private boolean onRide() {
+        return inside(mouse.x, mouse.y, RIDE_X, BUTTON_Y, BUTTON_W, BUTTON_H);
+    }
+
+    private boolean onExit() {
+        return inside(mouse.x, mouse.y, EXIT_X, EXIT_Y, EXIT_SIZE, EXIT_SIZE);
     }
 
     // ---- input: returns NOTHING, WALK (closed) or RIDE (read getRideTo etc.) ----
@@ -212,13 +264,16 @@ public class JeepneyScreen {
         }
         boolean ride = Gdx.input.isKeyJustPressed(Input.Keys.ENTER) || Gdx.input.isKeyJustPressed(Input.Keys.SPACE);
 
+        viewport.unproject(mouse.set(Gdx.input.getX(), Gdx.input.getY(), 0));
+        int row = rowUnderMouse();
+        int hover = row != -1 ? row : onWalk() ? 100 : onRide() ? 101 : onExit() ? 102 : -1;
+        if (hover != -1 && hover != lastHovered) SoundManager.playUi(SoundEffect.HOVER);
+        lastHovered = hover;
+
         if (Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
-            viewport.unproject(mouse.set(Gdx.input.getX(), Gdx.input.getY(), 0));
-            for (int i = 0; i < choices.size(); i++) {
-                if (inside(mouse.x, mouse.y, panelX() + 30f, rowTop(i) - ROW_H + 8f, PANEL_W - 60f, ROW_H)) selected = i;
-            }
-            if (inside(mouse.x, mouse.y, walkX(), buttonY(), BUTTON_W, BUTTON_H)) return close();
-            if (inside(mouse.x, mouse.y, rideX(), buttonY(), BUTTON_W, BUTTON_H)) ride = true;
+            if (row != -1) selected = row;
+            if (onWalk() || onExit()) return close();
+            if (onRide()) ride = true;
         }
 
         if (ride) return tryRide();
@@ -275,99 +330,147 @@ public class JeepneyScreen {
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shape.setProjectionMatrix(new Matrix4().setToOrtho2D(0, 0, 1, 1));
         shape.begin(ShapeRenderer.ShapeType.Filled);
-        shape.setColor(0f, 0f, 0f, 0.6f);
+        shape.setColor(0f, 0f, 0f, DARKEN);
         shape.rect(0, 0, 1, 1);
         shape.end();
         viewport.apply();
 
-        float px = panelX(), py = panelY();
-        shape.setProjectionMatrix(camera.combined);
-        shape.begin(ShapeRenderer.ShapeType.Filled);
-        shape.setColor(0.07f, 0.08f, 0.14f, 0.96f);
-        shape.rect(px, py, PANEL_W, PANEL_H);
-        shape.setColor(1f, 0.85f, 0.3f, 1f);
-        shape.rect(px, py + PANEL_H - 4f, PANEL_W, 4f);
-        // selected row
-        if (selected >= 0) {
-            shape.setColor(1f, 0.85f, 0.3f, 0.22f);
-            shape.rect(px + 30f, rowTop(selected) - ROW_H + 8f, PANEL_W - 60f, ROW_H);
-        }
-        // buttons
-        boolean canRide = selected >= 0 && running();
-        shape.setColor(0.25f, 0.25f, 0.3f, 1f);
-        shape.rect(walkX(), buttonY(), BUTTON_W, BUTTON_H);
-        shape.setColor(canRide ? new Color(0.2f, 0.55f, 0.25f, 1f) : new Color(0.18f, 0.18f, 0.2f, 1f));
-        shape.rect(rideX(), buttonY(), BUTTON_W, BUTTON_H);
-        shape.end();
-        Gdx.gl.glDisable(GL20.GL_BLEND);
-
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        font.setColor(ORANGE);
-        font.draw(batch, "JEEPNEY STOP", px, py + PANEL_H - 30f, PANEL_W, Align.center, false);
-        smallFont.setColor(GREY);
-        smallFont.draw(batch, "You are at: " + here.getName() + "     Money: " + gameState.money,
-            px, py + PANEL_H - 72f, PANEL_W, Align.center, false);
+        batch.draw(panel, 0, 0, SCREEN_W, SCREEN_H);   // the book, with the titles, table strip and jeepney in it
 
-        if (!running()) {
-            font.setColor(RED);
-            String why = service == DaySettings.Jeepneys.SUSPENDED ? "NO TRIPS - WEATHER ADVISORY"
-                : !hasTrips(here) ? "This stop is flooded. No jeepneys stop here today. Walk to another stop."
-                : "No jeepneys today. Drivers are avoiding the roads.";
-            font.draw(batch, why, px + 40f, py + PANEL_H / 2f + 20f, PANEL_W - 80f, Align.center, true);
-        } else {
-            for (int i = 0; i < choices.size(); i++) {
-                JeepneyStop s = choices.get(i);
-                float d = here.distanceTo(s);
-                int price = fare(d);
-                float y = rowTop(i);
-                boolean affordable = price <= gameState.money;
-                if (!hasTrips(s)) {
-                    // flooded: greyed out, no time or fare
-                    font.setColor(i == selected ? ORANGE : GREY);
-                    font.draw(batch, s.getName(), px + 50f, y);
-                    smallFont.setColor(RED);
-                    smallFont.draw(batch, "FLOODED - no trips", px + 470f, y - 4f);
-                    continue;
-                }
-                font.setColor(i == selected ? ORANGE : Color.WHITE);
-                font.draw(batch, s.getName(), px + 50f, y);
-                smallFont.setColor(GREY);
-                smallFont.draw(batch, "~" + Math.round(minutes(d)) + " min", px + 470f, y - 4f);
-                float size = font.getCapHeight() * 1.5f;
-                batch.draw(coin, px + PANEL_W - 140f, y - font.getCapHeight() / 2f - size / 2f, size, size);
-                font.setColor(affordable ? GREEN : RED);
-                font.draw(batch, String.valueOf(price), px + PANEL_W - 140f + size + 8f, y);
-            }
-            if (service == DaySettings.Jeepneys.DELAYED) {
-                smallFont.setColor(ORANGE);
-                smallFont.draw(batch, "Rain: jeepneys are slow to come today.", px, buttonY() + BUTTON_H + 36f, PANEL_W, Align.center, false);
-            } else if (service == DaySettings.Jeepneys.REROUTED) {
-                smallFont.setColor(ORANGE);
-                smallFont.draw(batch, "Flooded roads: only some stops are open today.", px, buttonY() + BUTTON_H + 36f, PANEL_W, Align.center, false);
-            }
-        }
+        drawTable();
+        drawMoneyRow();
+        drawRightPage();
 
-        // buttons: WALK left, RIDE right
-        font.setColor(Color.WHITE);
-        font.draw(batch, "WALK", walkX(), buttonY() + BUTTON_H / 2f + font.getCapHeight() / 2f, BUTTON_W, Align.center, false);
-        font.setColor(canRide ? Color.WHITE : GREY);
-        font.draw(batch, "RIDE", rideX(), buttonY() + BUTTON_H / 2f + font.getCapHeight() / 2f, BUTTON_W, Align.center, false);
-
+        // "Not enough money." and the like, above the book
         if (messageTimer > 0f) {
-            smallFont.setColor(RED);
-            smallFont.draw(batch, message, px, buttonY() + BUTTON_H + 10f + smallFont.getCapHeight(), PANEL_W, Align.center, false);
+            tipFont.setColor(RED.r, RED.g, RED.b, Math.min(1f, messageTimer / 0.4f));
+            tipFont.draw(batch, message, 0, MESSAGE_Y, SCREEN_W, Align.center, false);
+            tipFont.setColor(Color.WHITE);
+        }
+        batch.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    // DESTINATION page: one row per stop (name, ETA, coin + fare), the picked one in red;
+    // or why there are no trips, when there are none
+    private void drawTable() {
+        if (!running()) {
+            String why = service == DaySettings.Jeepneys.SUSPENDED ? "NO TRIPS TODAY.\nWeather advisory: the jeepneys are not running."
+                : !hasTrips(here) ? "THIS STOP IS FLOODED.\nNo jeepneys stop here today. Walk to another stop."
+                : "NO JEEPNEYS TODAY.\nThe drivers are avoiding the roads.";
+            boldFont.setColor(RED);
+            boldFont.draw(batch, why, TABLE_X + 12f, TABLE_TOP - 24f, TABLE_RIGHT - TABLE_X - 24f, Align.left, true);
+            boldFont.setColor(Color.WHITE);
+            return;
+        }
+
+        for (int i = 0; i < choices.size(); i++) {
+            JeepneyStop s = choices.get(i);
+            float top = rowTop(i), bottom = top - ROW_H;
+            float textY = bottom + ROW_H / 2f + font.getCapHeight() / 2f;   // text in the middle of the row
+            boolean picked = i == selected;
+
+            if (picked) {
+                batch.setColor(PICKED_ROW);
+                batch.draw(pixel, TABLE_X, bottom + 2f, TABLE_RIGHT - TABLE_X, ROW_H - 2f);
+                // small cream triangle at the left end, pointing right
+                batch.setColor(CREAM);
+                float mid = bottom + ROW_H / 2f + 1f;
+                for (int k = 0; k < 5; k++) batch.draw(pixel, TABLE_X + 2f + k * 2f, mid - (10f - k * 2f) / 2f, 2f, 10f - k * 2f);
+            } else if (i == lastHovered) {
+                batch.setColor(PICKED_ROW.r, PICKED_ROW.g, PICKED_ROW.b, 0.15f);   // faint under the mouse
+                batch.draw(pixel, TABLE_X, bottom + 2f, TABLE_RIGHT - TABLE_X, ROW_H - 2f);
+            }
+            batch.setColor(LINE);
+            batch.draw(pixel, TABLE_X, bottom, TABLE_RIGHT - TABLE_X, 2f);   // line under the row
+            batch.setColor(Color.WHITE);
+
+            boolean open = hasTrips(s);
+            boldFont.setColor(picked ? CREAM : open ? PAGE_TEXT : GREY);
+            String name = s.getName().toUpperCase();
+            boldFont.draw(batch, name, NAME_X + 8f, textY, 0, name.length(), NAME_W - 8f, Align.left, false, "...");
+
+            if (!open) {
+                // flooded: no time or fare
+                font.setColor(picked ? CREAM : RED);
+                font.draw(batch, "FLOODED", ETA_MID - 40f, textY, TABLE_RIGHT - ETA_MID + 28f, Align.center, false);
+                continue;
+            }
+            float d = here.distanceTo(s);
+            int price = fare(d);
+            font.setColor(picked ? CREAM : PAGE_TEXT);
+            font.draw(batch, Math.round(minutes(d)) + " MIN", ETA_MID - 50f, textY, 100f, Align.center, false);
+            batch.draw(coin, FARE_X, bottom + (ROW_H - ROW_ICON) / 2f, ROW_ICON, ROW_ICON);
+            boldFont.setColor(picked ? CREAM : price <= gameState.money ? FARE_OK : RED);
+            boldFont.draw(batch, String.valueOf(price), FARE_X + ROW_ICON + 8f, textY);
         }
         font.setColor(Color.WHITE);
-        smallFont.setColor(Color.WHITE);
-        batch.end();
+        boldFont.setColor(Color.WHITE);
+    }
+
+    // bottom of the DESTINATION page: a thin line, "YOUR MONEY" on the left, coin and amount on the right
+    private void drawMoneyRow() {
+        batch.setColor(LINE);
+        batch.draw(pixel, TABLE_X, MONEY_ROW_Y + MONEY_LINE_ABOVE, TABLE_RIGHT - TABLE_X, 2f);
+        batch.setColor(Color.WHITE);
+        float textY = MONEY_ROW_Y + boldFont.getCapHeight() / 2f;
+        boldFont.setColor(PAGE_TEXT);
+        boldFont.draw(batch, "YOUR MONEY", TABLE_X + 8f, textY);
+        String amount = String.valueOf(gameState.money);
+        layout.setText(boldFont, amount);
+        float amountX = TABLE_RIGHT - 8f - layout.width;
+        boldFont.draw(batch, amount, amountX, textY);
+        batch.draw(coin, amountX - MONEY_ICON - 8f, MONEY_ROW_Y - MONEY_ICON / 2f, MONEY_ICON, MONEY_ICON);
+        boldFont.setColor(Color.WHITE);
+    }
+
+    // JEEPNEY STOP page: where you are, today's note, and the WALK / RIDE buttons
+    private void drawRightPage() {
+        boldFont.setColor(HERE_LABEL);
+        boldFont.draw(batch, "YOU ARE AT", PAGE_R_X, HERE_LABEL_Y, PAGE_R_W, Align.center, false);
+        boldFont.setColor(PAGE_TEXT);
+        String name = here.getName().toUpperCase();
+        boldFont.draw(batch, name, PAGE_R_X + 20f, HERE_NAME_Y, 0, name.length(), PAGE_R_W - 40f, Align.center, false, "...");
+        boldFont.setColor(Color.WHITE);
+
+        // rain or flood note, just above the line
+        String note = !running() ? ""
+            : service == DaySettings.Jeepneys.DELAYED ? "Rain: jeepneys are slow to come today."
+            : service == DaySettings.Jeepneys.REROUTED ? "Flooded roads: only some stops are open today." : "";
+        if (!note.isEmpty()) {
+            noteFont.setColor(RED);
+            noteFont.draw(batch, note, PAGE_R_X, NOTE_Y, PAGE_R_W, Align.center, false);
+            noteFont.setColor(Color.WHITE);
+        }
+
+        // buttons: darker under the mouse; RIDE is faded until a stop is picked (or when there are no trips)
+        boolean canRide = selected >= 0 && running();
+        float walkShade = onWalk() ? HOVER_DARK : 1f;
+        batch.setColor(walkShade, walkShade, walkShade, 1f);
+        batch.draw(walkButton, WALK_X, BUTTON_Y, BUTTON_W, BUTTON_H);
+        float rideShade = onRide() ? HOVER_DARK : 1f;
+        batch.setColor(rideShade, rideShade, rideShade, canRide ? 1f : 0.45f);
+        batch.draw(rideButton, RIDE_X, BUTTON_Y, BUTTON_W, BUTTON_H);
+        float exitShade = onExit() ? HOVER_DARK : 1f;
+        batch.setColor(exitShade, exitShade, exitShade, 1f);
+        batch.draw(exitButton, EXIT_X, EXIT_Y, EXIT_SIZE, EXIT_SIZE);
+        batch.setColor(Color.WHITE);
     }
 
     public void dispose() {
         batch.dispose();
         shape.dispose();
         font.dispose();
-        smallFont.dispose();
+        boldFont.dispose();
+        noteFont.dispose();
+        tipFont.dispose();
+        panel.dispose();
         coin.dispose();
+        walkButton.dispose();
+        rideButton.dispose();
+        exitButton.dispose();
+        pixel.dispose();
     }
 }

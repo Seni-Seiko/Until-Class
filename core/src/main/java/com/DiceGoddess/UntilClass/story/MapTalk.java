@@ -1,5 +1,7 @@
 package com.DiceGoddess.UntilClass.story;
 
+import com.DiceGoddess.UntilClass.audio.SoundEffect;
+import com.DiceGoddess.UntilClass.audio.SoundManager;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.files.FileHandle;
@@ -94,6 +96,7 @@ public class MapTalk {
         StoryLine before = current;
         current = waiting.poll();
         if (current != null) {
+            SoundManager.playUi(SoundEffect.DIALOGUE);   // every new line, whoever says it
             timer = LINE_TIME + current.getText().length() * TIME_PER_LETTER;
             lineAge = 0f;
             if (before == null) bandAge = 0f;   // a new conversation: the band slides up again
