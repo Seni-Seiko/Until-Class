@@ -23,7 +23,7 @@ import java.util.Map;
 public class InventoryHud {
 
     // ---- change these numbers to adjust it ----
-    private static final float BAR_SCALE = 1f;      // the slot pictures are 64x64, drawn this many times bigger
+    private static final float BAR_SCALE = 1.15f;   // the slot pictures are 64x64, drawn this many times bigger
     private static final float BOTTOM = 12f;        // gap from the bottom of the screen
     private static final float ICON_SIZE = 44f;     // item picture inside a slot (before BAR_SCALE)
     private static final float KEY_H = 28f;         // key pictures in the item label ("[F] use")

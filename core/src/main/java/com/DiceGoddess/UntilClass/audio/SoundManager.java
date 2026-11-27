@@ -29,6 +29,8 @@ public class SoundManager {
     private final EnumMap<SoundEffect, Sound> sounds = new EnumMap<>(SoundEffect.class);
     private final EnumMap<SoundEffect, Float> cooldowns = new EnumMap<>(SoundEffect.class);
     private final EnumMap<SoundEffect, Long> lastPlayId = new EnumMap<>(SoundEffect.class);
+    private final EnumMap<SoundEffect, Float> fadeLeft = new EnumMap<>(SoundEffect.class);   // one-shots fading out: 1 = full, 0 = silent
+    private final EnumMap<SoundEffect, Float> fadeTime = new EnumMap<>(SoundEffect.class);   // ...over this many seconds
 
     private final EnumMap<LoopSound, Music> loops = new EnumMap<>(LoopSound.class);
     private final EnumMap<LoopSound, Float> loopFade = new EnumMap<>(LoopSound.class);  // 0 = silent, 1 = full
@@ -105,6 +107,7 @@ public class SoundManager {
 
         Long previous = lastPlayId.get(effect);
         if (previous != null) sound.stop(previous);   // don't stack the same sound on top of itself
+        fadeLeft.remove(effect);                      // a fresh play is at full volume
 
         lastPlayId.put(effect, sound.play(effect.getVolume() * sfxVolume));
         cooldowns.put(effect, effect.getCooldown());
@@ -116,6 +119,19 @@ public class SoundManager {
         Long id = lastPlayId.get(effect);
         if (sound != null && id != null) sound.stop(id);
         lastPlayId.remove(effect);
+        fadeLeft.remove(effect);
+    }
+
+    // turns a one-shot sound that is still playing down to silence over this many seconds, then stops it
+    public void fadeOut(SoundEffect effect, float seconds) {
+        if (!lastPlayId.containsKey(effect) || fadeLeft.containsKey(effect)) return;   // not playing, or already fading
+        fadeLeft.put(effect, 1f);
+        fadeTime.put(effect, Math.max(0.01f, seconds));
+    }
+
+    // fadeOut() from any screen
+    public static void fadeOutUi(SoundEffect effect, float seconds) {
+        if (instance != null) instance.fadeOut(effect, seconds);
     }
 
     // stop() from any screen
@@ -145,6 +161,18 @@ public class SoundManager {
     public void update(float delta) {
         for (SoundEffect effect : SoundEffect.values()) {
             cooldowns.put(effect, Math.max(0f, cooldowns.get(effect) - delta));
+            Float left = fadeLeft.get(effect);
+            if (left != null) {
+                left -= delta / fadeTime.get(effect);
+                Sound sound = sounds.get(effect);
+                Long id = lastPlayId.get(effect);
+                if (left <= 0f || sound == null || id == null) {
+                    stop(effect);   // faded all the way out
+                } else {
+                    sound.setVolume(id, left * effect.getVolume() * sfxVolume);
+                    fadeLeft.put(effect, left);
+                }
+            }
         }
 
         for (LoopSound loop : LoopSound.values()) {

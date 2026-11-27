@@ -164,6 +164,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private OptionsPanel optionsPanel;     // music/SFX sliders, opened from the pause menu
     private boolean showOptions = false;
     private EndScreen endScreen;           // after the last day: "Thank you for playing"
+    private JeepneyNotice jeepneyNotice;   // "NO JEEPNEYS TODAY" banner (Day 4), after the school banner
     private HowToPlayScreen howToPlay;     // HOW TO PLAY on the title screen
     private boolean showHowToPlay = false;
     private boolean onEndScreen = false;
@@ -190,7 +191,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private final HashSet<Integer> remindersShown = new HashSet<>();
     // ---- status icons under the objective (HURT, SOAKED) ----
     private static final float STATUS_FROM_TOP = 170f;     // top of the first icon, from the top edge (below the reminder line)
-    private static final float STATUS_ICON_SIZE = 44f;     // hurt.png / soaked.png are 64x64, drawn this big
+    private static final float STATUS_ICON_SIZE = 54f;     // hurt.png / soaked.png are 64x64, drawn this big
     private static final float STATUS_GAP = 8f;            // between two icons
     private static final float STATUS_KEY_H = 26f;         // key pictures in the explanation ("First Aid [F]")
     private static final float STATUS_EXPLAIN_TIME = 5f;   // the explanation beside a new icon stays this long...
@@ -272,7 +273,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float COUNTDOWN_SCALE = 0.8f;     // the countdown under the minimap, a bit smaller than the objective
     private float goalBannerTimer = 0f;
     private static final float RAIN_QUIET = 0.5f;          // rain sound on Days 2-4: half its usual volume (0.3 x 0.5 = 15%)
-    private static final float WIND_LOUD = 2f;             // wind sound on Day 4: twice its usual volume (0.3 x 2 = 60%)
+    private static final float WIND_LOUD = 2.3f;           // wind sound on Day 4: louder than usual (0.3 x 2.3 = 69%)
     private static final float BLOCKER_WARN_DISTANCE = 220f; // Lily says the road is blocked when this close
     private static final float BRANCH_TOUCH_MARGIN = 6f;     // this close to the fallen branch counts as touching it (Hurt)
     private Hazards hazards;
@@ -617,6 +618,7 @@ public class UntilClassGame extends ApplicationAdapter {
         pauseMenu = new TitleMenu(new String[]{"RESUME GAME", "NEW GAME", "OPTIONS", "HOW TO PLAY", "EXIT GAME"});
         optionsPanel = new OptionsPanel(sound);
         endScreen = new EndScreen();
+        jeepneyNotice = new JeepneyNotice();
         howToPlay = new HowToPlayScreen();
         loadGoalBannerFrames();   // ui/time_reminderN.png
         flashlightGlow = makeFlashlightGlow();
@@ -821,6 +823,7 @@ public class UntilClassGame extends ApplicationAdapter {
             sound.play(SoundEffect.MENU_OPEN);
             shopScreen.open(mi.shopId);
         } else if (mi.type.equalsIgnoreCase("jeepney")) {
+            sound.play(SoundEffect.MENU_OPEN);   // same sound as opening a shop
             // shopId holds the stop's number in jeepStops
             if (day1ClockHeld()) startDay1Clock();   // went for the jeepney before finishing the tutorial
             jeepneyScreen.open(jeepStops.get(Integer.parseInt(mi.shopId)), jeepStops, DaySettings.get(day).getJeepneys(), day);
@@ -954,6 +957,9 @@ public class UntilClassGame extends ApplicationAdapter {
             } else if (choice == EndScreen.QUIT_TO_MENU) {
                 onEndScreen = false;
                 onTitle = true;
+            } else if (choice > EndScreen.DAY_PICKED) {   // CHOOSE A DAY: play again from that day
+                onEndScreen = false;
+                startChapter(choice - EndScreen.DAY_PICKED);
             }
             return;
         }
@@ -994,7 +1000,7 @@ public class UntilClassGame extends ApplicationAdapter {
                 sound.play(SoundEffect.BUTTON_PRESS);
                 if (resultsScreen.isSummary()) {
                     onEndScreen = true;   // after the summary: "Thank you for playing"
-                    endScreen.show();
+                    endScreen.show(playableDays());
                 } else {
                     playStory("day" + day + "_evening", StoryStep.EVENING);
                 }
@@ -1535,7 +1541,10 @@ public class UntilClassGame extends ApplicationAdapter {
             // no clock while exploring, or during the Day 1 tutorial (tips + store): it appears when it starts running
             if (!exploring && !day1ClockHeld()) drawClock();
             drawObjective();
-            if (!overlayOpen()) drawGoalBanner(delta);
+            if (!overlayOpen()) {
+                drawGoalBanner(delta);
+                jeepneyNotice.draw(batch, delta);   // waits until the school banner is gone
+            }
             drawStatuses(delta);
         }
         drawInteractionPrompt();
@@ -1662,6 +1671,14 @@ public class UntilClassGame extends ApplicationAdapter {
     private void showGoalBanner() {
         if ("home".equals(goalPlace) || exploring) return;   // Day 5: the goal is not school
         goalBannerTimer = GOAL_BANNER_TIME;
+    }
+
+    // a day with no jeepneys at all (Day 4, strong winds): a banner in the same style, after the school one,
+    // so the player knows to walk instead of heading for a stop
+    private void showJeepneyNotice() {
+        if (exploring || DaySettings.get(day).getJeepneys() != DaySettings.Jeepneys.NONE) return;
+        float after = goalBannerTimer > 0f ? GOAL_BANNER_TIME : 0f;
+        jeepneyNotice.show("NO JEEPNEYS TODAY", "STRONG WINDS. YOU HAVE TO WALK TO SCHOOL!", after);
     }
 
     // ui/time_reminder1.png, 2, 3...: full-screen (1280x720) pictures with the banner drawn where it should be.
@@ -2440,6 +2457,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
         arrivalTriggered = false;
         goalBannerTimer = 0f;
+        jeepneyNotice.hide();
         day1StartTalkWaiting = false;
         mapTipAgainShown = false;
         wentHome = false;
@@ -2561,6 +2579,7 @@ public class UntilClassGame extends ApplicationAdapter {
                 if (day != 1) {
                     trackSchool();                                     // other days: the GPS route to school is already on
                     showGoalBanner();                                  // "SCHOOL STARTS AT 7:30"
+                    showJeepneyNotice();                               // Day 4: "NO JEEPNEYS TODAY" right after it
                 }
                 break;
             case SCHOOL:                                              // results, then the evening
@@ -2586,6 +2605,31 @@ public class UntilClassGame extends ApplicationAdapter {
         // then the end screen ("Thank you for playing", EXPLORE MAP / QUIT TO MENU)
         onResults = true;
         resultsScreen.showSummary();
+    }
+
+    // CHOOSE A DAY (end screen): a fresh game that starts at this day's morning instead of Day 1, then carries
+    // on to the next days and the summary as usual. The money is that day's pocket money only, and the bag
+    // is packed again on the go-bag screen. A Radio bought in the game just finished is kept, so later days
+    // can still use it.
+    private void startChapter(int chapterDay) {
+        boolean hadBoughtRadio = gameState.ownsRadio;
+        newGame();                                // resets everything and starts Day 1...
+        gameState.ownsRadio = hadBoughtRadio;
+        if (chapterDay != 1) {
+            gameState.money = 0;                  // ...so take back Day 1's money
+            startDay(chapterDay);                 // and start the picked day instead
+        }
+    }
+
+    // the days with a morning scene, for the CHOOSE A DAY row
+    private int[] playableDays() {
+        java.util.ArrayList<Integer> list = new java.util.ArrayList<>();
+        for (int d = 1; d <= LAST_DAY; d++) {
+            if (cutscene.has("day" + d + "_morning")) list.add(d);
+        }
+        int[] days = new int[list.size()];
+        for (int i = 0; i < days.length; i++) days[i] = list.get(i);
+        return days;
     }
 
     // EXPLORE MAP (end screen): the Day 1 town to walk around freely. No clock, no hazards, clear weather,
@@ -3162,6 +3206,7 @@ public class UntilClassGame extends ApplicationAdapter {
         pauseMenu.dispose();
         optionsPanel.dispose();
         endScreen.dispose();
+        jeepneyNotice.dispose();
         howToPlay.dispose();
         for (Texture t : goalBannerFrames) t.dispose();
         KeyText.dispose();

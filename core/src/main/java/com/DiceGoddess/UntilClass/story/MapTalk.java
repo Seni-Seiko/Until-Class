@@ -32,11 +32,12 @@ public class MapTalk {
     private static final float LINE_TIME = 2.2f;          // every line stays at least this long (seconds)...
     private static final float TIME_PER_LETTER = 0.045f;  // ...plus this much per letter
     private static final float LEFT = 24f;                // head + name + text start this far from the left edge
-    private static final float CLEAR_OF_INVENTORY = 176f; // the words stop this far left of the screen middle (the inventory is there)
+    private static final float CLEAR_OF_INVENTORY = 200f; // the words stop this far left of the screen middle (the inventory is there)
     private static final float BOTTOM = 24f;              // gap from the bottom of the screen (the inventory is drawn over the band)
     private static final float BAND_ALPHA = 0.85f;        // how solid the dark band along the bottom is
-    private static final float HEAD_SIZE = 80f;           // heads are 80x80
-    private static final float GAP = 14f;                 // between the head and the words
+    private static final float TEXT_SCALE = 1.4f;         // the name + words are drawn this much bigger than the font's normal size
+    private static final float HEAD_SIZE = 112f;          // heads are 112x112
+    private static final float GAP = 18f;                 // between the head and the words
     private static final float BOX_PAD = 12f;             // the box reaches this far past the head and words
     // entry animations
     private static final float BAND_IN_TIME = 0.25f;      // the band slides up from below when a conversation starts
@@ -131,6 +132,9 @@ public class MapTalk {
     // screen-space drawing (0,0 = bottom-left of the window). The font's black outline keeps the words readable.
     public void draw(SpriteBatch batch, ShapeRenderer shape, BitmapFont font, float screenW, float screenH) {
         if (current == null) return;
+        // bigger words just for the dialogue (the font is shared, so the old size is put back at the end)
+        float oldScaleX = font.getData().scaleX, oldScaleY = font.getData().scaleY;
+        font.getData().setScale(oldScaleX * TEXT_SCALE, oldScaleY * TEXT_SCALE);
         float x = LEFT;
         Texture head = head(current.getSpeaker());
         TextureRegion face = head != null ? new TextureRegion(head) : portraits.getPortrait(current.getSpeaker());
@@ -182,6 +186,7 @@ public class MapTalk {
         font.setColor(Color.WHITE);
         font.draw(batch, text.substring(0, letters), textX, top - font.getLineHeight(), textW, Align.left, true);
         batch.end();
+        font.getData().setScale(oldScaleX, oldScaleY);
     }
 
     public void dispose() {

@@ -10,6 +10,7 @@ import com.badlogic.gdx.maps.MapLayer;
 import com.badlogic.gdx.maps.MapObject;
 import com.badlogic.gdx.maps.MapProperties;
 import com.badlogic.gdx.maps.objects.PolylineMapObject;
+import com.badlogic.gdx.maps.objects.RectangleMapObject;
 import com.badlogic.gdx.maps.tiled.TiledMap;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Rectangle;
@@ -27,9 +28,14 @@ import java.util.List;
 //   interval = 2.5                      seconds between new vehicles (default DEFAULT_INTERVAL)
 //   max      = 6                        most vehicles on the lane at once (default: worked out from the lane length)
 // Every lane starts the day already filled with vehicles spread along it.
+//
+// Pedestrian crossings: draw RECTANGLES in the object layer "crosswalks" over each zebra crossing (stripes plus a
+// bit of sidewalk on each side). While the player stands in one, vehicles heading towards it stop before it and
+// wait (no honking); vehicles already on the stripes drive on. Anywhere else, cars only brake at the last second.
 public class TrafficManager {
 
     public static final String LAYER_NAME = "traffic";
+    public static final String CROSSWALK_LAYER = "crosswalks";
 
     // ---- defaults for lanes without properties (raise/lower these to change how busy the roads are) ----
     private static final float DEFAULT_SPEED = 420f;   // Andrew walks 240, sprints 360
@@ -52,8 +58,17 @@ public class TrafficManager {
     private final Rectangle front = new Rectangle();
     private final Rectangle playerBox = new Rectangle();
 
+    // ---- pedestrian crossings ----
+    private static final float CROSSWALK_LOOK_AHEAD = 200f;  // vehicles stop when they get this close to a crossing in use
+    private static final float CROSSWALK_HOLD = 0.6f;        // they keep waiting this long after the player steps off
+    private final ArrayList<Rectangle> crosswalks = new ArrayList<>();
+    private float[] crosswalkHold = new float[0];            // > 0 = that crossing is in use (vehicles wait)
+    private final Rectangle crosswalkFront = new Rectangle();
+    private final Rectangle vehicleBox = new Rectangle();
+
     // scale = how much bigger the map is drawn than in Tiled (2 in this game)
     public TrafficManager(TiledMap map, float scale) {
+        loadCrosswalks(map, scale);
         MapLayer layer = null;
         for (MapLayer l : map.getLayers()) {
             if (l.getName().equalsIgnoreCase(LAYER_NAME)) {
@@ -96,6 +111,50 @@ public class TrafficManager {
         Gdx.app.log("Traffic", "Traffic lanes: " + lanes.size() + ", vehicles at start: " + total);
     }
 
+    // the rectangles from the "crosswalks" layer, at game scale
+    private void loadCrosswalks(TiledMap map, float scale) {
+        for (MapLayer l : map.getLayers()) {
+            if (!l.getName().equalsIgnoreCase(CROSSWALK_LAYER)) continue;
+            for (MapObject obj : l.getObjects()) {
+                if (!(obj instanceof RectangleMapObject)) {
+                    Gdx.app.log("Traffic", "skipped crosswalk id " + obj.getProperties().get("id") + ", crosswalks must be rectangles");
+                    continue;
+                }
+                Rectangle r = ((RectangleMapObject) obj).getRectangle();
+                crosswalks.add(new Rectangle(r.x * scale, r.y * scale, r.width * scale, r.height * scale));
+            }
+        }
+        crosswalkHold = new float[crosswalks.size()];
+        Gdx.app.log("Traffic", "Crosswalks: " + crosswalks.size());
+    }
+
+    // the player is standing in a crossing: mark it in use, and count down the ones they left
+    private boolean updateCrosswalks(float delta) {
+        boolean onCrosswalk = false;
+        for (int c = 0; c < crosswalks.size(); c++) {
+            if (crosswalks.get(c).overlaps(playerBox)) {
+                crosswalkHold[c] = CROSSWALK_HOLD;
+                onCrosswalk = true;
+            } else {
+                crosswalkHold[c] = Math.max(0f, crosswalkHold[c] - delta);
+            }
+        }
+        return onCrosswalk;
+    }
+
+    // this vehicle is coming up to a crossing in use (and isn't on the stripes yet), so it waits
+    private boolean mustWaitAtCrosswalk(Vehicle vehicle) {
+        if (crosswalks.isEmpty()) return false;
+        vehicle.frontArea(crosswalkFront, CROSSWALK_LOOK_AHEAD);
+        vehicleBox.set(vehicle.getX(), vehicle.getY(), vehicle.getHitbox().getWidth(), vehicle.getHitbox().getHeight());
+        for (int c = 0; c < crosswalks.size(); c++) {
+            if (crosswalkHold[c] <= 0f) continue;
+            Rectangle cw = crosswalks.get(c);
+            if (crosswalkFront.overlaps(cw) && !vehicleBox.overlaps(cw)) return true;
+        }
+        return false;
+    }
+
     // spreads vehicles evenly along the lane, list order = furthest along first
     private void fillLane(TrafficLane lane, ArrayList<Vehicle> vehicles) {
         int count = lane.getMaxVehicles();
@@ -132,6 +191,7 @@ public class TrafficManager {
         playerBox.set(player.getHitbox().getX(player.getX()), player.getHitbox().getY(player.getY()),
             player.getHitbox().getWidth(), player.getHitbox().getHeight());
 
+        boolean onCrosswalk = updateCrosswalks(delta);   // cars are giving way, so no honking
         boolean honk = false;
         boolean hit = false;
         for (int i = 0; i < lanes.size(); i++) {
@@ -143,12 +203,12 @@ public class TrafficManager {
                 Vehicle vehicle = vehicles.get(v);
                 boolean playerInFront = vehicle.frontArea(front, lookAhead).overlaps(playerBox);
                 if (playerInFront) {
-                    if (brakingForPlayer.add(vehicle)) honk = true;   // just started braking for the player
+                    if (brakingForPlayer.add(vehicle) && !onCrosswalk) honk = true;   // just started braking for the player
                 } else {
                     brakingForPlayer.remove(vehicle);
                 }
 
-                boolean blocked = playerInFront;
+                boolean blocked = playerInFront || mustWaitAtCrosswalk(vehicle);
                 if (v > 0) {
                     Vehicle ahead = vehicles.get(v - 1);
                     float gap = (ahead.getDistance() - ahead.getLength() / 2f)
@@ -215,6 +275,12 @@ public class TrafficManager {
     public void drawDebug(ShapeRenderer shape) {
         shape.setColor(Color.YELLOW);
         for (TrafficLane lane : lanes) lane.drawDebug(shape);
+        // crossings: white, green while in use
+        for (int c = 0; c < crosswalks.size(); c++) {
+            Rectangle cw = crosswalks.get(c);
+            shape.setColor(crosswalkHold[c] > 0f ? Color.GREEN : Color.WHITE);
+            shape.rect(cw.x, cw.y, cw.width, cw.height);
+        }
     }
 
     public void dispose() {

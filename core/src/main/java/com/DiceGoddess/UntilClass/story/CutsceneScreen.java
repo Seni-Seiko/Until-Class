@@ -68,6 +68,7 @@ public class CutsceneScreen {
     // --------------------------------------------------
 
     private static final String PLAYER_NAME = "andrew";     // stands on the left; everyone else on the right
+    private static final float RADIO_FADE_TIME = 0.8f;   // seconds the radio sound takes to fade once someone else talks
     private static final String[] NO_PICTURE = {"narrator", "radio"};
 
     private final StoryScript script;
@@ -272,6 +273,11 @@ public class CutsceneScreen {
             if (!radioOn) SoundManager.playUi(SoundEffect.RADIO);
             radioOn = true;
             return;
+        }
+        // someone else is talking now: the radio fades away (it comes on again if the Radio speaks later)
+        if (radioOn) {
+            SoundManager.fadeOutUi(SoundEffect.RADIO, RADIO_FADE_TIME);
+            radioOn = false;
         }
         if (who.equals("narrator")) return;
         voice = who.equals("andrew") ? SoundEffect.ANDREW_TALK
