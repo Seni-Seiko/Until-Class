@@ -2,7 +2,7 @@
 // Order: day2_morning -> weather advisory -> Go-Bag screen -> day2_leave -> gameplay
 
 # day2_morning
-bg: bedroom
+bg: bedroom_day2
 Andrew: ...It's raining.
 Andrew: Lily! Didn't you say you were bringing your umbrella?
 Lily: I have one! I just don't know where it is.
@@ -80,7 +80,7 @@ bg: school
 Teacher: Keep your things dry and don't run on wet floors. If the weather gets worse, follow school announcements.
 
 # day2_evening
-bg: living_room
+bg: living_room_day2
 Radio: Heavier rain is expected in the coming days. Stay alert near rivers and low-lying areas.
 Andrew: We should know which roads might flood.
 Mother: Right. Never assume a road is safe just because you've used it before.

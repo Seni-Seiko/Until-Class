@@ -173,6 +173,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private boolean slowedByWater = false; // water under the feet is slowing the player (SLOWED icon)
     private boolean mapTipAgainShown = false; // Day 3: the [M] map tip already came back today
     private boolean day1StartTalkWaiting = false; // Day 1: the opening lines wait until the tips are done
+    private boolean day1CarWarned = false;        // Day 1: the "WATCH OUT FOR CARS" banner was shown
     private static final String DAY1_STORE = "7/11";  // the Day 1 tutorial store: its map name contains this
     private Texture pauseSnapshot;  // picture of the game, shown behind the pause menu
     private BitmapFont clockFont;   // pixel font for the clock beside the minimap
@@ -1681,6 +1682,35 @@ public class UntilClassGame extends ApplicationAdapter {
         jeepneyNotice.show("NO JEEPNEYS TODAY", "STRONG WINDS. YOU HAVE TO WALK TO SCHOOL!", after);
     }
 
+    // the day's hazard warning: a banner like the school one, after it (and after "NO JEEPNEYS TODAY" on Day 4)
+    private void showDayWarning() {
+        if (exploring) return;
+        // waits for the school banner, unless the jeepney banner is already waiting for it (it lines up behind that)
+        float after = goalBannerTimer > 0f && !jeepneyNotice.isShowing() ? GOAL_BANNER_TIME : 0f;
+        switch (day) {
+            case 2:
+                jeepneyNotice.show("STAY OUT OF FLOOD WATER", "WALKING IN IT SLOWS YOU DOWN!",
+                    "ui/icon_flood.png", false, after);
+                break;
+            case 3:
+                jeepneyNotice.show("SOME ROADS ARE BLOCKED", "CHECK THE MAP AND FIND A NEW ROUTE!",
+                    "ui/icon_debris.png", false, after);
+                break;
+            case 4:
+                jeepneyNotice.show("FALLEN TREES & POWER LINES", "STAY AWAY FROM THEM. THEY CAN HURT YOU!",
+                    "ui/icon_wire.png", false, after);
+                break;
+            default:
+                break;
+        }
+    }
+
+    // Day 1: once the move / run / map tips are done, warn about cars
+    private void showCarWarning() {
+        jeepneyNotice.show("WATCH OUT FOR CARS", "GETTING HIT SLOWS YOUR WALKING SPEED!",
+            "vehicles/vehicles_all_directions/car_red_right.png", false, 0f);
+    }
+
     // ui/time_reminder1.png, 2, 3...: full-screen (1280x720) pictures with the banner drawn where it should be.
     // Several = an animation (each GOAL_BANNER_FRAME_TIME); frames with nothing on them are skipped.
     private void loadGoalBannerFrames() {
@@ -1904,6 +1934,10 @@ public class UntilClassGame extends ApplicationAdapter {
                 if (tutorial.basicsDone() && day1StartTalkWaiting) {
                     day1StartTalkWaiting = false;
                     talkEvent("start");
+                }
+                if (tutorial.basicsDone() && !day1CarWarned) {   // and the car warning banner
+                    day1CarWarned = true;
+                    showCarWarning();
                 }
                 // at the store (or the stop, if there is no store), and the tips are done: Lily wants a snack
                 Destination firstPlace = day1StorePlace != null ? day1StorePlace : day1StopPlace;
@@ -2459,6 +2493,7 @@ public class UntilClassGame extends ApplicationAdapter {
         goalBannerTimer = 0f;
         jeepneyNotice.hide();
         day1StartTalkWaiting = false;
+        day1CarWarned = false;
         mapTipAgainShown = false;
         wentHome = false;
         slowedByWater = false;
@@ -2580,6 +2615,7 @@ public class UntilClassGame extends ApplicationAdapter {
                     trackSchool();                                     // other days: the GPS route to school is already on
                     showGoalBanner();                                  // "SCHOOL STARTS AT 7:30"
                     showJeepneyNotice();                               // Day 4: "NO JEEPNEYS TODAY" right after it
+                    showDayWarning();                                  // Day 2-4: the hazard of the day, at the bottom
                 }
                 break;
             case SCHOOL:                                              // results, then the evening

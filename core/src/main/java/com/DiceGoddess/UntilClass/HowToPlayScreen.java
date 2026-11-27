@@ -23,6 +23,8 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 //   left page  = the controls, one row each; the key pictures "press" one after another (a little demo)
 //   right page = the goal, and the three statuses (Hurt, Soaked, Slowed) gently bobbing
 // EXIT (top right), Esc or E closes it. The layout is the same as reference/how_to_play_reference.png.
+// More pages with BACK / NEXT under the book (or A / D, arrow keys):
+//   page 2 = every item and what it does, page 3 = the map places and how waypoints work
 public class HowToPlayScreen {
 
     // ---- change these to adjust it (y counts up from the bottom of the 1280x720 screen) ----
@@ -39,7 +41,44 @@ public class HowToPlayScreen {
     private static final float BOB_HEIGHT = 4f, BOB_SPEED = 3f;   // the status icons float up and down
     // EXIT (same place as the shop's)
     private static final float EXIT_X = 1098f, EXIT_Y = 611f, EXIT_SIZE = 36f, HOVER_DARK = 0.7f;
+    // BACK / NEXT buttons under the book, and the page number between them
+    private static final float BUTTON_W = 150f, BUTTON_H = 46f, BUTTON_Y = 30f;
+    private static final float BACK_X = 410f, NEXT_X = 720f;
+    private static final int PAGES = 3;
+    // items page: 4 rows a page
+    private static final float ITEM_ROW_TOP = 528f, ITEM_ROW_GAP = 98f, ITEM_ICON = 52f, ITEM_TEXT_W = 300f;
+    // map page: 6 rows on the left page
+    private static final float MAP_ROW_TOP = 528f, MAP_ROW_GAP = 66f, MAP_ICON = 40f;
+    private static final float PAGE_SHIFT = 486f;   // right page = left page moved this far right
     // -------------------------------------------
+
+    // every item: picture, name, what it does (short, so it fits two lines)
+    private static final String[][] ITEMS = {
+        {"ui/item_id.png", "School ID", "REQUIRED. You can't enter school without it."},
+        {"ui/item_water.png", "Water", "[F] Drink: gets back some stamina."},
+        {"ui/item_snack.png", "Snack", "[F] Eat: lots of stamina, but you stop to eat."},
+        {"ui/item_umbrella.png", "Umbrella", "[F] Open / close. Keeps you dry. Useless in strong wind!"},
+        {"ui/item_raincoat.png", "Raincoat", "[F] Wear it. Keeps you dry in rain AND wind."},
+        {"ui/item_firstaid.png", "First Aid", "[F] Treat yourself after getting hurt."},
+        {"ui/item_radio.png", "Radio", "[F] Weather news: shows floods and blocked roads on the map."},
+        {"ui/item_flashlight.png", "Flashlight", "[F] On / off. Lights up around you in the dark."},
+    };
+    // map places: picture (or null = a coloured circle like on the map), circle colour, name, what it means
+    private static final Object[][] PLACES = {
+        {"ui/boy_map_indicator.png", null, "You", "Where Andrew is right now."},
+        {"ui/marker_school.png", null, "School", "Your goal. Get there by 7:30!"},
+        {null, new Color(0.35f, 0.85f, 0.35f, 1f), "Home", "Where your day starts."},
+        {null, new Color(0.65f, 0.45f, 1f, 1f), "Jeepney Stop", "Press [E] to ride. Costs a fare."},
+        {null, new Color(1f, 0.95f, 0.3f, 1f), "Store", "Press [E] to buy items."},
+        {null, new Color(0.95f, 0.45f, 0.2f, 1f), "Market", "Stalls: buy from the vendors [E]."},
+    };
+    // waypoint controls on the map page: picture, how tall, words
+    private static final String[][] WAYPOINT_ROWS = {
+        {"ui/key_m.png", "36", "Open the map"},
+        {"ui/mouse_left_click.png", "44", "Click a place: track it"},
+        {"ui/mouse_wheel.png", "44", "Zoom in / out"},
+        {"ui/key_v.png", "36", "Back to Andrew"},
+    };
 
     private static final Color TEXT = Color.valueOf("3D2A5A");
     private static final Color TITLE = Color.valueOf("3F2A57");
@@ -75,8 +114,13 @@ public class HowToPlayScreen {
     private final Texture book, exit, pixel;
     private final Texture[] rowIcons = new Texture[ROWS.length];
     private final Texture[] statusIcons = new Texture[STATUSES.length];
+    private final Texture[] itemIcons = new Texture[ITEMS.length];
+    private final Texture[] placeIcons = new Texture[PLACES.length];
+    private final Texture[] waypointIcons = new Texture[WAYPOINT_ROWS.length];
+    private final Texture circle, circleEdge;   // map place dots: white disc (tinted) and its dark outline
     private float time = 0f;
-    private boolean wasOnExit = false;
+    private boolean wasOnExit = false, wasOnBack = false, wasOnNext = false;
+    private int page = 0;
 
     public HowToPlayScreen() {
         titleFont = font("fonts/PixelOperator-Bold.ttf", 48);
@@ -87,11 +131,26 @@ public class HowToPlayScreen {
         exit = load("ui/exit_button.png");
         for (int i = 0; i < ROWS.length; i++) rowIcons[i] = load(ROWS[i][0]);
         for (int i = 0; i < STATUSES.length; i++) statusIcons[i] = load(STATUSES[i][0]);
+        for (int i = 0; i < ITEMS.length; i++) itemIcons[i] = load(ITEMS[i][0]);
+        for (int i = 0; i < PLACES.length; i++) placeIcons[i] = PLACES[i][0] == null ? null : load((String) PLACES[i][0]);
+        for (int i = 0; i < WAYPOINT_ROWS.length; i++) waypointIcons[i] = load(WAYPOINT_ROWS[i][0]);
         Pixmap white = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
         white.setColor(Color.WHITE);
         white.fill();
         pixel = new Texture(white);
         white.dispose();
+        circleEdge = disc(16);
+        circle = disc(14);
+    }
+
+    // a white disc in a 32x32 picture (radius r, centred), for the map place dots
+    private Texture disc(int r) {
+        Pixmap p = new Pixmap(32, 32, Pixmap.Format.RGBA8888);
+        p.setColor(Color.WHITE);
+        p.fillCircle(16, 16, r - 1);
+        Texture t = new Texture(p);
+        p.dispose();
+        return t;
     }
 
     private Texture load(String path) {
@@ -114,7 +173,8 @@ public class HowToPlayScreen {
 
     public void open() {
         time = 0f;
-        wasOnExit = false;
+        page = 0;
+        wasOnExit = wasOnBack = wasOnNext = false;
         viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
     }
 
@@ -130,13 +190,34 @@ public class HowToPlayScreen {
         if (onExit && !wasOnExit) SoundManager.playUi(SoundEffect.HOVER);
         wasOnExit = onExit;
 
-        draw(onExit);
+        // BACK / NEXT (only there when there is a page that way)
+        boolean onBack = page > 0 && over(BACK_X, BUTTON_Y, BUTTON_W, BUTTON_H);
+        boolean onNext = page < PAGES - 1 && over(NEXT_X, BUTTON_Y, BUTTON_W, BUTTON_H);
+        if ((onBack && !wasOnBack) || (onNext && !wasOnNext)) SoundManager.playUi(SoundEffect.HOVER);
+        wasOnBack = onBack;
+        wasOnNext = onNext;
+        boolean click = Gdx.input.isButtonJustPressed(Input.Buttons.LEFT);
+        boolean back = (onBack && click) || Gdx.input.isKeyJustPressed(Input.Keys.A) || Gdx.input.isKeyJustPressed(Input.Keys.LEFT);
+        boolean next = (onNext && click) || Gdx.input.isKeyJustPressed(Input.Keys.D) || Gdx.input.isKeyJustPressed(Input.Keys.RIGHT);
+        if (back && page > 0) {
+            page--;
+            time = 0f;
+        } else if (next && page < PAGES - 1) {
+            page++;
+            time = 0f;
+        }
+
+        draw(onExit, onBack, onNext);
 
         return Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE) || Gdx.input.isKeyJustPressed(Input.Keys.E)
             || (onExit && Gdx.input.isButtonJustPressed(Input.Buttons.LEFT));
     }
 
-    private void draw(boolean onExit) {
+    private boolean over(float x, float y, float w, float h) {
+        return mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h;
+    }
+
+    private void draw(boolean onExit, boolean onBack, boolean onNext) {
         // darken the whole window over the title screen
         Gdx.gl.glViewport(0, 0, Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight());
         Gdx.gl.glEnable(GL20.GL_BLEND);
@@ -151,10 +232,23 @@ public class HowToPlayScreen {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         batch.draw(book, 0, 0, SCREEN_W, SCREEN_H);
-        title("HOW TO PLAY", LEFT_MID);
-        title("THE GOAL", RIGHT_MID);
-        drawControls();
-        drawGoal();
+        if (page == 0) {
+            title("HOW TO PLAY", LEFT_MID);
+            title("THE GOAL", RIGHT_MID);
+            drawControls();
+            drawGoal();
+        } else if (page == 1) {
+            title("ITEMS", LEFT_MID);
+            title("MORE ITEMS", RIGHT_MID);
+            drawItems(0, 0f);
+            drawItems(4, PAGE_SHIFT);
+        } else {
+            title("THE MAP", LEFT_MID);
+            title("WAYPOINTS", RIGHT_MID);
+            drawPlaces();
+            drawWaypoints();
+        }
+        drawPageButtons(onBack, onNext);
         float shade = onExit ? HOVER_DARK : 1f;
         batch.setColor(shade, shade, shade, 1f);
         batch.draw(exit, EXIT_X, EXIT_Y, EXIT_SIZE, EXIT_SIZE);
@@ -216,6 +310,111 @@ public class HowToPlayScreen {
         textFont.setColor(Color.WHITE);
     }
 
+    // ---- page 2: the items, 4 on each page (picture, name, what it does); they bob one after another ----
+    private void drawItems(int first, float dx) {
+        for (int r = 0; r < 4 && first + r < ITEMS.length; r++) {
+            int i = first + r;
+            float top = ITEM_ROW_TOP - r * ITEM_ROW_GAP;
+            float bob = BOB_HEIGHT * (float) Math.sin(time * BOB_SPEED + i * 0.8f);
+            batch.draw(itemIcons[i], ICON_X + dx, top - ITEM_ROW_GAP / 2f - ITEM_ICON / 2f + bob, ITEM_ICON, ITEM_ICON);
+            rowFont.setColor(TEXT);
+            rowFont.draw(batch, ITEMS[i][1], TEXT_X - 20f + dx, top - 8f);
+            String desc = ITEMS[i][2];
+            textFont.setColor(desc.startsWith("REQUIRED") ? RED : GREY);
+            textFont.draw(batch, desc, TEXT_X - 20f + dx, top - 46f, ITEM_TEXT_W, Align.left, true);
+            if (r < 3) rect(LINE, LINE_X + dx, top - ITEM_ROW_GAP, LINE_W, 2f);
+        }
+        rowFont.setColor(Color.WHITE);
+        textFont.setColor(Color.WHITE);
+    }
+
+    // ---- page 3, left: the places on the map and what they mean ----
+    private void drawPlaces() {
+        for (int i = 0; i < PLACES.length; i++) {
+            float top = MAP_ROW_TOP - i * MAP_ROW_GAP;
+            float mid = top - MAP_ROW_GAP / 2f;
+            float cx = ICON_X + 26f;
+            Texture icon = placeIcons[i];
+            if (icon != null) {
+                float fit = MAP_ICON / Math.max(icon.getWidth(), icon.getHeight());
+                float w = icon.getWidth() * fit, h = icon.getHeight() * fit;
+                batch.draw(icon, cx - w / 2f, mid - h / 2f, w, h);
+            } else {
+                batch.setColor(BOX_DARK);
+                batch.draw(circleEdge, cx - MAP_ICON / 2f, mid - MAP_ICON / 2f, MAP_ICON, MAP_ICON);
+                batch.setColor((Color) PLACES[i][1]);
+                batch.draw(circle, cx - MAP_ICON / 2f, mid - MAP_ICON / 2f, MAP_ICON, MAP_ICON);
+                batch.setColor(Color.WHITE);
+            }
+            boldFont.setColor(TEXT);
+            boldFont.draw(batch, (String) PLACES[i][2], TEXT_X - 20f, mid + boldFont.getCapHeight() + 6f);
+            textFont.setColor(GREY);
+            textFont.draw(batch, (String) PLACES[i][3], TEXT_X - 20f, mid - 6f);
+            if (i < PLACES.length - 1) rect(LINE, LINE_X, top - MAP_ROW_GAP, LINE_W, 2f);
+        }
+        boldFont.setColor(Color.WHITE);
+        textFont.setColor(Color.WHITE);
+    }
+
+    // ---- page 3, right: how to set a waypoint and follow it ----
+    private void drawWaypoints() {
+        float dx = PAGE_SHIFT;
+        int pressed = (int) (time / PRESS_TIME) % WAYPOINT_ROWS.length;   // the keys "press" in turn, like page 1
+        for (int i = 0; i < WAYPOINT_ROWS.length; i++) {
+            float top = ROW_TOP - i * ROW_GAP;
+            float mid = top - 24f;
+            boolean down = i == pressed;
+            Texture icon = waypointIcons[i];
+            float h = Float.parseFloat(WAYPOINT_ROWS[i][1]);
+            float w = icon.getWidth() * h / icon.getHeight();
+            float shade = down ? PRESS_SHADE : 1f;
+            batch.setColor(shade, shade, shade, 1f);
+            batch.draw(icon, ICON_X + dx, mid - h / 2f - (down ? PRESS_DROP : 0f), w, h);
+            batch.setColor(Color.WHITE);
+            rowFont.setColor(down ? RED : TEXT);
+            rowFont.draw(batch, WAYPOINT_ROWS[i][2], TEXT_X + dx, mid + rowFont.getCapHeight() / 2f);
+            rect(LINE, LINE_X + dx, top - 54f, LINE_W, 2f);
+        }
+        rowFont.setColor(Color.WHITE);
+        // what the waypoint does, in a box like the goal
+        float x = 680f, w = 408f;
+        rect(BOX_EDGE, x, 150f, w, 130f);
+        rect(BOX_DARK, x + 4f, 154f, w - 8f, 122f);
+        rect(BOX_FILL, x + 6f, 156f, w - 12f, 118f);
+        centered(boldFont, "FOLLOW THE ROUTE LINE", TEXT, 252f);
+        centered(textFont, "It leads you to your waypoint.", TEXT, 222f);
+        centered(textFont, "Road blocked? Find another way!", RED, 194f);
+        centered(textFont, "The Radio shows floods on the map.", TEXT, 166f);
+        boldFont.setColor(Color.WHITE);
+        textFont.setColor(Color.WHITE);
+    }
+
+    // BACK / NEXT under the book, like the goal box; the page number between them
+    private void drawPageButtons(boolean onBack, boolean onNext) {
+        if (page > 0) button("BACK", BACK_X, onBack);
+        if (page < PAGES - 1) button("NEXT", NEXT_X, onNext);
+        boldFont.setColor(CREAM);
+        boldFont.draw(batch, (page + 1) + " / " + PAGES, BACK_X + BUTTON_W, BUTTON_Y + BUTTON_H / 2f + boldFont.getCapHeight() / 2f,
+            NEXT_X - BACK_X - BUTTON_W, Align.center, false);
+        boldFont.setColor(Color.WHITE);
+    }
+
+    private void button(String text, float x, boolean hover) {
+        float s = hover ? HOVER_DARK : 1f;
+        rectShaded(BOX_EDGE, s, x, BUTTON_Y, BUTTON_W, BUTTON_H);
+        rectShaded(BOX_DARK, s, x + 4f, BUTTON_Y + 4f, BUTTON_W - 8f, BUTTON_H - 8f);
+        rectShaded(BOX_FILL, s, x + 6f, BUTTON_Y + 6f, BUTTON_W - 12f, BUTTON_H - 12f);
+        boldFont.setColor(TEXT);
+        boldFont.draw(batch, text, x, BUTTON_Y + BUTTON_H / 2f + boldFont.getCapHeight() / 2f, BUTTON_W, Align.center, false);
+        boldFont.setColor(Color.WHITE);
+    }
+
+    private void rectShaded(Color c, float shade, float x, float y, float w, float h) {
+        batch.setColor(c.r * shade, c.g * shade, c.b * shade, 1f);
+        batch.draw(pixel, x, y, w, h);
+        batch.setColor(Color.WHITE);
+    }
+
     // ---- helpers ----
 
     private void centered(BitmapFont f, String text, Color c, float midY) {
@@ -262,5 +461,10 @@ public class HowToPlayScreen {
         pixel.dispose();
         for (Texture t : rowIcons) t.dispose();
         for (Texture t : statusIcons) t.dispose();
+        for (Texture t : itemIcons) t.dispose();
+        for (Texture t : placeIcons) if (t != null) t.dispose();
+        for (Texture t : waypointIcons) t.dispose();
+        circle.dispose();
+        circleEdge.dispose();
     }
 }

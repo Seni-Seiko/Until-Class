@@ -2,7 +2,7 @@
 // To skip Day 4: rename this file to day4_off.txt. The game then goes from Day 3 straight to Day 5.
 
 # day4_morning
-bg: bedroom
+bg: bedroom_day3_and_on
 Andrew: The wind's really strong.
 Lily: Great. What's next?
 Andrew: Hey! Don't jinx it.
@@ -55,7 +55,7 @@ Andrew: Late, but in one piece.
 Lily: That branch was NOT our fault.
 
 # day4_evening
-bg: living_room
+bg: living_room_raining
 Mother: You did the right thing staying away from it. Never clear dangerous debris yourselves.
 Radio: Severe weather may affect several areas tomorrow. Prepare emergency supplies.
 Lily: Tomorrow sounds worse! Why aren't they cancelling class!

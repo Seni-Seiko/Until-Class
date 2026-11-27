@@ -1,12 +1,12 @@
 // DAY 5: UNTIL CLASS  (severe weather, spawn: home, the player chooses)
 
 # day5_morning
-bg: bedroom
+bg: bedroom_day3_and_on
 Andrew: This is worse than yesterday.
 Lily: Are we still going to school?
 Andrew: Honestly? I don't know.
 Radio: Severe weather in several areas. Avoid unnecessary travel. Follow your local authorities.
-bg: living_room
+bg: living_room_raining
 Mother: Let's check the emergency supplies first.
 Lily: The flashlight works!
 Andrew: The radio too. ...The school still hasn't announced anything.
@@ -15,7 +15,7 @@ Lola: In my day, we stayed home. School will still be there tomorrow.
 choice: Stay home and wait for news -> day5_stay | Go, but only if the road is safe -> day5_go
 
 # day5_stay
-bg: living_room
+bg: living_room_raining
 Andrew: We're staying. It's not worth it.
 Lily: ...We'll be marked absent.
 Andrew: Better absent than swept away.
@@ -55,7 +55,7 @@ Andrew: ...We should've waited for the announcement.
 -> day5_ending
 
 # day5_ending
-bg: living_room
+bg: living_room_raining
 Lily: Kuya? Your phone.
 Andrew: The school made an announcement... Classes are cancelled until further notice.
 Lily: Yay!
@@ -65,7 +65,7 @@ Lily: Oh, shut it. ...I'd just rather not get swept away to make it to class.
 Mother: You've both learned well.
 Lola: Smarter than your mother was at your age.
 Mother: Ma!
-bg: bedroom
+bg: bedroom_day3_and_on
 Lily: Remember when I didn't want to bring an umbrella?
 Andrew: Like it was yesterday.
 Lily: Fine. You were right.

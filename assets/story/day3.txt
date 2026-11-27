@@ -1,7 +1,7 @@
 // DAY 3: FINDING ANOTHER WAY  (heavy rain + flood, spawn: Lola's house)
 
 # day3_morning
-bg: living_room
+bg: living_room_raining
 Andrew: That's a lot of rain.
 Lily: Kuya... is it still raining?
 Andrew: More than yesterday.
@@ -64,7 +64,7 @@ Teacher: Never walk or drive through floodwater. It can hide open drains, deep s
 Andrew: Good thing we didn't cross.
 
 # day3_evening
-bg: living_room
+bg: living_room_raining
 Mother: Lola's staying with us until the storm passes.
 Lola: Your mother insisted.
 Lily: Sleepover part two!

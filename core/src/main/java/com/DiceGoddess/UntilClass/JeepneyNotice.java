@@ -11,18 +11,22 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
 import com.badlogic.gdx.utils.Align;
 
-// A banner in the same style as "SCHOOL STARTS AT 7:30" (ui/time_reminder3.png): cream box, purple frame,
-// an icon on the left, a big dark line and a small red line. Used for "NO JEEPNEYS TODAY" (Day 4):
-// a crossed-out jeepney. It is drawn in code, so the words can change without new art.
+import java.util.ArrayList;
+import java.util.HashMap;
+
+// Banners in the same style as "SCHOOL STARTS AT 7:30" (ui/time_reminder3.png): cream box, purple frame,
+// an icon on the left, a big dark line and a small red line. Drawn in code, so the words can change without new art.
+// Used for "NO JEEPNEYS TODAY" (Day 4) and the hazard warnings (cars, flood water, blocked roads, fallen trees).
+// Several banners wait in line: each one shows after the one before it is gone.
 // Positions are in the 1280x720 screen, like the banner picture, and fitted to the window the same way.
 public class JeepneyNotice {
 
     // ---- change these to adjust it ----
     private static final float SHOW_TIME = 4.5f;        // seconds on screen (same as the school banner)
     private static final float SLIDE = 20f;             // slides down this far as it appears
-    private static final float BOX_W = 480f, BOX_H = 104f;
+    public static final float BOX_W = 480f, BOX_H = 104f;
     private static final float BOX_TOP = 150f;          // from the top of the screen (same place as the school banner)
-    private static final float ICON_W = 72f, ICON_H = 36f;
+    private static final float ICON_W = 72f, ICON_H = 48f;   // the icon fits in this box (keeps its shape)
     // the colours of ui/time_reminder3.png
     private static final Color OUTLINE = new Color(0.12f, 0.12f, 0.16f, 1f);
     private static final Color PURPLE = new Color(0.36f, 0.25f, 0.55f, 1f);
@@ -33,13 +37,29 @@ public class JeepneyNotice {
     // ------------------------------------
 
     private static final float SCREEN_W = 1280f, SCREEN_H = 720f;
+    public static final String JEEPNEY_ICON = "vehicles/vehicles_all_directions/jeepney_red_right.png";
 
-    private final Texture white, jeepney;
+    // one banner waiting in line (or on screen)
+    private static class Entry {
+        final String title, sub, icon;
+        final boolean crossed;   // a red X over the icon
+        float delay;             // waits this long first
+        float timer = SHOW_TIME; // seconds left on screen
+
+        Entry(String title, String sub, String icon, boolean crossed, float delay) {
+            this.title = title;
+            this.sub = sub;
+            this.icon = icon;
+            this.crossed = crossed;
+            this.delay = delay;
+        }
+    }
+
+    private final Texture white;
+    private final HashMap<String, Texture> icons = new HashMap<>();
     private final BitmapFont titleFont, subFont;
     private final GlyphLayout layout = new GlyphLayout();
-    private String title = "", sub = "";
-    private float delay = 0f;    // waits this long first (so it comes after the school banner)
-    private float timer = 0f;    // seconds left on screen
+    private final ArrayList<Entry> queue = new ArrayList<>();
 
     public JeepneyNotice() {
         Pixmap pixel = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
@@ -47,8 +67,6 @@ public class JeepneyNotice {
         pixel.fill();
         white = new Texture(pixel);
         pixel.dispose();
-        jeepney = new Texture("vehicles/vehicles_all_directions/jeepney_red_right.png");
-        jeepney.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         titleFont = makeFont("fonts/menu.ttf", 22);
         subFont = makeFont("fonts/PixelOperator-Bold.ttf", 16);
     }
@@ -65,28 +83,55 @@ public class JeepneyNotice {
         return font;
     }
 
-    // show it after waiting `delay` seconds
+    private Texture icon(String path) {
+        if (path == null) return null;
+        if (!icons.containsKey(path)) {
+            Texture t = null;
+            if (Gdx.files.internal(path).exists()) {
+                t = new Texture(path);
+                t.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+            } else {
+                Gdx.app.error("Notice", "no icon " + path);
+            }
+            icons.put(path, t);
+        }
+        return icons.get(path);
+    }
+
+    // "NO JEEPNEYS TODAY": the jeepney crossed out, after waiting `delay` seconds
     public void show(String title, String sub, float delay) {
-        this.title = title;
-        this.sub = sub;
-        this.delay = delay;
-        timer = SHOW_TIME;
+        show(title, sub, JEEPNEY_ICON, true, delay);
+    }
+
+    // a banner with any icon (crossed = red X over it); it waits `delay` seconds after the one before it
+    public void show(String title, String sub, String iconPath, boolean crossed, float delay) {
+        queue.add(new Entry(title, sub, iconPath, crossed, delay));
     }
 
     public void hide() {
-        timer = 0f;
-        delay = 0f;
+        queue.clear();
     }
 
+    // a banner is waiting or on screen
+    public boolean isShowing() {
+        return !queue.isEmpty();
+    }
+
+    // in the game: the first banner in line, near the top of the screen
     public void draw(SpriteBatch batch, float delta) {
-        if (timer <= 0f) return;
-        if (delay > 0f) {
-            delay -= delta;
+        if (queue.isEmpty()) return;
+        Entry e = queue.get(0);
+        if (e.delay > 0f) {
+            e.delay -= delta;
             return;
         }
-        timer -= delta;
-        float shown = SHOW_TIME - timer;
-        float alpha = Math.max(0f, Math.min(1f, Math.min(shown / 0.3f, timer / 0.6f)));   // fades in, then out
+        e.timer -= delta;
+        if (e.timer <= 0f) {
+            queue.remove(0);
+            return;
+        }
+        float shown = SHOW_TIME - e.timer;
+        float alpha = Math.max(0f, Math.min(1f, Math.min(shown / 0.3f, e.timer / 0.6f)));   // fades in, then out
         float slide = SLIDE * Math.max(0f, 1f - shown / 0.3f);
 
         // the 1280x720 screen, fitted into the window (like the banner pictures)
@@ -95,10 +140,16 @@ public class JeepneyNotice {
         float offX = (w - SCREEN_W * scale) / 2f, offY = (h - SCREEN_H * scale) / 2f;
         batch.getProjectionMatrix().setToOrtho2D(-offX / scale, -offY / scale, w / scale, h / scale);
 
-        float x = (SCREEN_W - BOX_W) / 2f;
-        float y = SCREEN_H - BOX_TOP - BOX_H + slide;
-
         batch.begin();
+        drawBox(batch, e.title, e.sub, e.icon, e.crossed,
+            (SCREEN_W - BOX_W) / 2f, SCREEN_H - BOX_TOP - BOX_H + slide, alpha);
+        batch.end();
+    }
+
+    // one banner at (x, y) = its bottom-left, in whatever the batch is already set up for (batch must be begun).
+    // Used by draw() and by screens that keep a banner up (the go-bag's flashlight reminder).
+    public void drawBox(SpriteBatch batch, String title, String sub, String iconPath, boolean crossed,
+                        float x, float y, float alpha) {
         // frame: dark outline, purple band with a lighter inner line, dark line, cream inside
         rect(batch, OUTLINE, alpha, x, y, BOX_W, BOX_H);
         rect(batch, PURPLE, alpha, x + 4, y + 4, BOX_W - 8, BOX_H - 8);
@@ -113,21 +164,29 @@ public class JeepneyNotice {
         rect(batch, OUTLINE, alpha, x + in, y + in, dot, dot);
         rect(batch, OUTLINE, alpha, x + BOX_W - in - dot, y + in, dot, dot);
 
-        // icon: the jeepney, crossed out in red
-        float iconX = x + 34f, iconY = y + (BOX_H - ICON_H) / 2f;
-        batch.setColor(1f, 1f, 1f, alpha);
-        batch.draw(jeepney, iconX, iconY, ICON_W, ICON_H);
-        float len = (float) Math.hypot(ICON_W, ICON_H) + 6f, thick = 6f;
-        float angle = (float) Math.toDegrees(Math.atan2(ICON_H, ICON_W));
-        float cx = iconX + ICON_W / 2f, cy = iconY + ICON_H / 2f;
-        TextureRegion px = new TextureRegion(white);
-        batch.setColor(RED.r, RED.g, RED.b, alpha);
-        batch.draw(px, cx - len / 2f, cy - thick / 2f, len / 2f, thick / 2f, len, thick, 1f, 1f, angle);
-        batch.draw(px, cx - len / 2f, cy - thick / 2f, len / 2f, thick / 2f, len, thick, 1f, 1f, -angle);
+        // icon, fitted into ICON_W x ICON_H (keeps its shape), centred in that box
+        float boxX = x + 34f, boxY = y + (BOX_H - ICON_H) / 2f;
+        Texture tex = icon(iconPath);
+        if (tex != null) {
+            float fit = Math.min(ICON_W / tex.getWidth(), ICON_H / tex.getHeight());
+            float iw = tex.getWidth() * fit, ih = tex.getHeight() * fit;
+            float ix = boxX + (ICON_W - iw) / 2f, iy = boxY + (ICON_H - ih) / 2f;
+            batch.setColor(1f, 1f, 1f, alpha);
+            batch.draw(tex, ix, iy, iw, ih);
+            if (crossed) {
+                float len = (float) Math.hypot(iw, ih) + 6f, thick = 6f;
+                float angle = (float) Math.toDegrees(Math.atan2(ih, iw));
+                float cx = ix + iw / 2f, cy = iy + ih / 2f;
+                TextureRegion px = new TextureRegion(white);
+                batch.setColor(RED.r, RED.g, RED.b, alpha);
+                batch.draw(px, cx - len / 2f, cy - thick / 2f, len / 2f, thick / 2f, len, thick, 1f, 1f, angle);
+                batch.draw(px, cx - len / 2f, cy - thick / 2f, len / 2f, thick / 2f, len, thick, 1f, 1f, -angle);
+            }
+        }
         batch.setColor(Color.WHITE);
 
         // words, right of the icon
-        float textX = iconX + ICON_W + 22f, textW = x + BOX_W - 28f - textX;
+        float textX = boxX + ICON_W + 22f, textW = x + BOX_W - 28f - textX;
         // the title shrinks if it would still be wider than the box (so it never crosses the border)
         layout.setText(titleFont, title);
         float fit = Math.min(1f, textW / Math.max(1f, layout.width));
@@ -146,7 +205,6 @@ public class JeepneyNotice {
         subFont.getData().setScale(subX, subY);
         titleFont.setColor(Color.WHITE);
         subFont.setColor(Color.WHITE);
-        batch.end();
     }
 
     private void rect(SpriteBatch batch, Color c, float alpha, float x, float y, float w, float h) {
@@ -156,7 +214,9 @@ public class JeepneyNotice {
 
     public void dispose() {
         white.dispose();
-        jeepney.dispose();
+        for (Texture t : icons.values()) {
+            if (t != null) t.dispose();
+        }
         titleFont.dispose();
         subFont.dispose();
     }

@@ -42,7 +42,7 @@ public class TutorialHints {
     private static final float SPRINT_TIME = 0.8f;    // sprint this long to finish the SHIFT tip
     private static final float GAP = 0.8f;            // pause before the next tip shows
     private static final float GIVE_UP = 30f;         // a tip goes away after this many seconds anyway
-    private static final float BOX_Y = 160f;          // from the bottom of the screen (above the pop-up lines and inventory)
+    private static final float BOX_Y = 164f;         // from the bottom of the screen (above the pop-up lines and inventory)
     private static final float TEXT_SCALE = 1.5f;     // the tips are this much bigger than the objective text, to be noticed
     private static final float SPACE = 10f;           // between words and the key picture
     private static final float IN_TEXT_KEY_H = 30f;   // keys written inside the words ("[F]")
