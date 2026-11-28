@@ -1,0 +1,154 @@
+// DAY 1: AN ORDINARY MORNING  (sunny, spawn: home)
+//
+// HOW TO WRITE THESE FILES
+//   # scene_name            starts a scene (the game looks for dayN_morning, dayN_leave,
+//                           dayN_school, dayN_school_late and dayN_evening by name)
+//   bg: kitchen             background picture: assets/story/kitchen.png (or .jpg)
+//   Lily: Hello!            a line of dialogue. Her picture: assets/story/lily.png
+//   Narrator: ...           text in the middle, no name, no picture (Radio: has no picture either)
+//   prompt: Get to school.  the objective shown during gameplay after this cutscene
+//   -> other_scene          play another scene next
+//   choice: A -> x | B -> y the player picks; each option jumps to a scene
+//   goal: home -> scene     during gameplay, getting back home plays that scene
+//   end_day                 the day is over, go to the next day
+//   // notes               the game skips these
+// Use plain ... and -- (not the special dash/ellipsis characters), the font doesn't have them.
+
+# day1_morning
+bg: bedroom
+Andrew: Lily, get up. It's getting late.
+Lily: Five more minutes...
+Andrew: You said that ten minutes ago.
+Lily: ...Then what's another five minutes?
+Andrew: Mom's gonna get mad if we're late again.
+Lily: Have you seen my notebook?
+Andrew: ...It's under your pillow. Why is it even there?
+Lily: ...Oh.
+Andrew: You're welcome.
+Lily: I didn't even say thank you??
+bg: kitchen
+Mother: Good morning, you two. Sit, breakfast is ready.
+Mother: Did you pack your things, Lily?
+Lily: Aye aye, Mom!
+Andrew: Pfft. I wouldn't be so sure.
+Mother: Andrew. Just make sure you both have everything. And your water bottles.
+Mother: Check the weather before you leave too. It might rain this week.
+Lily: But it's sunny today?
+Mother: Weather can change fast. It's better to be prepared.
+Andrew: Then bring an umbrella, Lily.
+Lily: But I don't want to carry one.
+Andrew: You're impossible.
+Mother: Be careful on the road. And Lily, don't wander off from your brother.
+Lily: Mooom! I'm not a little kid!
+Andrew: Could've fooled me.
+prompt: Get to school before 7:30.
+
+# day1_leave
+bg: kitchen
+Mother: Got your School ID? Your water?
+Andrew: Yes, Mom.
+Lily: And snack money!
+Mother: Remember, class starts at 7:30. Don't be late!
+Mother: Take the jeepney if you're running late. The stop is just up the road.
+Andrew: Okay. Bye, Mom!
+
+// ---- POP-UP LINES during gameplay (the player keeps walking) ----
+// "# dayN_map_<event>" plays the first time <event> happens that day. Events:
+//   start  = gameplay begins      sprint = first time running     store = first time at a store
+//   snack  = Day 1 tutorial: at the store (beside the jeepney stop), Lily asks for a snack (replaces "store" on Day 1)
+//   (Day 1: "start" and the other lines wait until the move / run / map tips are done)
+//   clock  = Day 1 tutorial: the clock starts running after the tips
+//   nofare = Day 1 tutorial: at the jeepney stop without enough money for the fare (walk instead)
+//   water  = first step in water  honk   = a car honks at you     hit    = a car hits you
+//   buy    = leaving a shop after buying something
+//   slip   = slipped on a wet road (rainy days)   flood = walked into floodwater   blocked = near a fallen branch
+//   branch = touched the fallen branch and its wire (Hurt)
+//   umbrella = carrying only an umbrella on a windy day (it flips)
+//   jeepney = just got off a jeepney
+// Keep them short: 1 to 3 lines.
+// (The tutorial tips "WASD to move" etc. are in TutorialHints.java.)
+
+# day1_map_start
+Lily: Do we really have to take this road?
+Andrew: It's the usual route. The other way takes longer.
+Lily: Boo. You're no fun.
+
+# day1_map_snack
+Lily: Kuya, there's a store right there! Can we get a snack?
+Andrew: ...Fine. Just one.
+
+
+# day1_map_clock
+Lily: Kuya! Look at the time!
+Andrew: We still have time. But let's not waste it.
+Andrew: Let's take the jeepney. It costs money, but it's faster.
+
+# day1_map_nofare
+Andrew: ...Wait. We don't have enough money left for the fare.
+Lily: Oops. Maybe I shouldn't have bought so many snacks...
+Andrew: We'll have to walk. Come on, let's hurry!
+
+# day1_map_sprint
+Lily: Hey! Slow down! Stop running like you're being chased!
+
+# day1_map_store
+Lily: Kuya, can we stop there?
+Andrew: You just ate breakfast.
+Lily: That was breakfast. This is a snack.
+
+# day1_map_honk
+Lily: Kuya! Watch the cars!
+
+# day1_map_hit
+Lily: KUYA! Are you okay?!
+Andrew: ...Ow. I'm fine. Let's just use the sidewalk.
+
+# day1_map_water
+Lily: My shoes are wet!
+
+# day1_map_buy
+Lily: See? That wasn't so hard.
+Andrew: Don't make this a habit.
+
+# day1_map_jeepney
+Lily: We should've taken this earlier!
+Andrew: It costs money, you know.
+
+# day1_school
+bg: school
+Andrew: We made it.
+Lily: See? I told you we wouldn't be late!
+Andrew: We'd be earlier if someone didn't keep doing sidequests.
+Lily: But are we late? No!
+-> day1_announcement
+
+# day1_school_late
+bg: school
+Andrew: ...We're late.
+Lily: It was only one snack...
+Teacher: Find your seats quickly, please. And try to leave earlier tomorrow.
+-> day1_announcement
+
+# day1_announcement
+bg: school
+Teacher: Before we begin: the rainy season is coming. There are reports of a weather disturbance this week.
+Teacher: Listen to official announcements, prepare your supplies, and avoid dangerous areas.
+Teacher: Remember, your safety always comes first.
+
+# day1_evening
+bg: living_room
+Radio: Authorities are monitoring a weather disturbance over the Philippine Sea. Stay updated through official bulletins.
+Andrew: Mom, is that the one you mentioned this morning?
+Mother: Yes. We should start preparing in case it gets worse.
+Lily: Does that mean no school?
+Mother: We don't know yet. We wait for official announcements.
+Andrew: We should pack our things tonight, just in case.
+Lily: Fine. But I'm not carrying everything.
+Andrew: Nobody asked you to.
+bg: bedroom
+Lily: Kuya... do you think it'll rain tomorrow?
+Andrew: Probably. Mom said we should prepare.
+Lily: Then I'll bring my umbrella. But if it doesn't rain, you're carrying it home.
+Andrew: Why me??
+Lily: Because you told me to bring it.
+Narrator: For now, everything seems normal. But the sky is starting to turn darker.

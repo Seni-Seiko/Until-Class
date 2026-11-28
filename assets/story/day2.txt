@@ -1,0 +1,93 @@
+// DAY 2: A CHANGE IN WEATHER  (light rain, spawn: market)
+// Order: day2_morning -> weather advisory -> Go-Bag screen -> day2_leave -> gameplay
+
+# day2_morning
+bg: bedroom_day2
+Andrew: ...It's raining.
+Andrew: Lily! Didn't you say you were bringing your umbrella?
+Lily: I have one! I just don't know where it is.
+Radio: Light to moderate rain this morning. Pedestrians, be careful on wet roads.
+Lily: Found it!
+Andrew: Good. Now go take a bath.
+bg: kitchen
+Mother: Did you check the weather?
+Andrew: Raining. Light, for now.
+Mother: An umbrella helps, but a raincoat keeps your hands free. Pack what you have.
+Lily: Fine. But I'm not bringing three umbrellas.
+Andrew: Who said anything about three umbrellas??
+prompt: Pack your Go-Bag.
+
+# day2_leave
+bg: kitchen
+Mother: Your bags are missing a few things. I'll drop you off at the market on my way.
+Mother: Buy what you need there, then go straight to school. Here's some money.
+Lily: Shopping before school? Best day ever.
+Andrew: It's not shopping, it's supplies.
+Lily: Supplies shopping.
+prompt: Get to school before 7:30.
+
+// ---- POP-UP LINES (see day1.txt for the events) ----
+
+# day2_map_start
+Andrew: Okay. We've never walked to school from here before.
+Lily: Sightseeing!
+Andrew: Just stay close.
+
+# day2_map_store
+Store owner: Good morning! Main road's still passable, but some parts are slippery.
+
+# day2_map_sprint
+Lily: Didn't Mom just say be careful?
+Andrew: I am being careful!
+Lily: You're literally running!
+
+# day2_map_water
+Lily: Ew, my shoes!
+Andrew: Go around the puddles next time.
+
+# day2_map_jeepney
+Lily: At least we won't get soaked!
+Andrew: That's the idea.
+
+# day2_map_slip
+Lily: Kuya! Are you okay?!
+Lily: See? That's why Mom said don't run.
+
+# day2_map_hit
+Lily: Kuya! The roads are slippery, watch out!
+
+// not built yet (needs buying): left market without buying: Lily: Kuya, Mom literally gave us money for this.
+
+# day2_school
+bg: school
+Lily: At least we didn't get soaked.
+Andrew: Thanks to Mom reminding us.
+Lily: Fine. You were both right.
+Andrew: Hm? Can you say that again?
+Lily: No.
+-> day2_announcement
+
+# day2_school_late
+bg: school
+Andrew: Late again...
+Lily: The rain made it hard to walk!
+Andrew: The rain, or the snacks?
+Lily: ...The rain.
+-> day2_announcement
+
+# day2_announcement
+bg: school
+Teacher: Keep your things dry and don't run on wet floors. If the weather gets worse, follow school announcements.
+
+# day2_evening
+bg: living_room_day2
+Radio: Heavier rain is expected in the coming days. Stay alert near rivers and low-lying areas.
+Andrew: We should know which roads might flood.
+Mother: Right. Never assume a road is safe just because you've used it before.
+Mother: ...Low-lying areas. Lola's house is right by the river.
+Mother: Get your bags. We're going to help Lola move her things upstairs.
+Lily: Are we staying the night?
+Mother: Just in case, yes.
+Lily: Sleepover at Lola's!
+Andrew: It's not a sleepover, it's--
+Lily: Sleepover!
