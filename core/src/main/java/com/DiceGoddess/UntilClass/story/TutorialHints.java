@@ -27,6 +27,7 @@ public class TutorialHints {
         MAP("Press", "ui/key_m.png", 32f, "to open the map"),
         FOLLOW("", null, 32f, "Follow the arrows on the map to the store"),   // Day 1: done when the player heads there
         FOLLOW_STOP("", null, 32f, "Follow the arrows to the jeepney stop"),  // Day 1: once the clock starts
+        JEEP("Press", "ui/key_e.png", 32f, "at the jeepney stop to ride"),    // Day 1: standing at the stop
         FOLLOW_SCHOOL("", null, 32f, "Follow the arrows to school on foot"),  // Day 1: no money left for the fare
         FOLLOW_AFTER_RIDE("", null, 32f, "Follow the arrows to school"),      // Day 1: just got off the jeepney
         SHOP("Press", "ui/key_e.png", 32f, "at the store to buy a snack"),
@@ -108,6 +109,12 @@ public class TutorialHints {
             || step == Hint.FOLLOW_SCHOOL.ordinal() || step == Hint.FOLLOW_AFTER_RIDE.ordinal()) && gapTimer <= 0f;
     }
 
+    // "Press [E] at the jeepney stop to ride" (Day 1, standing at the stop): stays until the stop panel is opened
+    public void showJeep() {
+        required = true;
+        showOnly(Hint.JEEP);
+    }
+
     // "Follow the arrows to school" (Day 1, just got off the jeepney)
     public void showFollowAfterRide() {
         required = true;
@@ -181,7 +188,7 @@ public class TutorialHints {
             // If it is already done meanwhile (e.g. "press E at the store" while in the store), it is skipped.
             if (mapOpen || shopOpen) {
                 Hint waiting = Hint.values()[step];
-                boolean already = (waiting == Hint.MAP && mapOpen) || (waiting == Hint.SHOP && shopOpen)
+                boolean already = (waiting == Hint.MAP && mapOpen) || ((waiting == Hint.SHOP || waiting == Hint.JEEP) && shopOpen)
                     || (waiting == Hint.USE && itemUsed) || (isFollow(waiting) && followed);
                 if (already) finish();
                 return;
@@ -212,6 +219,7 @@ public class TutorialHints {
                 done = followed;
                 break;
             case SHOP:
+            case JEEP:   // shopOpen = any panel, so the jeepney stop panel too
                 done = shopOpen;
                 break;
             default: // USE

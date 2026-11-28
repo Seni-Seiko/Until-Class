@@ -177,7 +177,8 @@ public class UntilClassGame extends ApplicationAdapter {
     private boolean day1ClockWaitingForTalk = false;   // Day 1: the tutorial is done, the clock waits for the lines to end
     private float day1FollowStart = -1f;
     private boolean day1ShopOpened = false;      // Day 1: the player already went into the store before the snack part
-    private boolean day1BoughtEarly = false;     // ...and bought something there          // Day 1: distance to the store when the "follow the arrows" tip came up
+    private boolean day1BoughtEarly = false;     // ...and bought something there
+    private boolean day1JeepTipShown = false;    // Day 1: the "Press E at the jeepney stop" tip came up already
     private static final float DAY1_FOLLOW_DISTANCE = 250f;   // walk this much closer to the store to finish that tip
     private static final String DAY1_STORE = "7/11";  // the Day 1 tutorial store: its map name contains this
     private Texture pauseSnapshot;  // picture of the game, shown behind the pause menu
@@ -2002,6 +2003,7 @@ public class UntilClassGame extends ApplicationAdapter {
         day1FollowStart = -1f;
         day1ShopOpened = false;
         day1BoughtEarly = false;
+        day1JeepTipShown = false;
         talkPlayed.add("day1_map_store");   // "Kuya, can we stop there?" never on Day 1: the snack lines are used instead
         tutorial.start(player, day1StorePlace != null);   // with a store: "Follow the arrows on the map to the store"
     }
@@ -2073,6 +2075,12 @@ public class UntilClassGame extends ApplicationAdapter {
                 break;
             case RIDE:
                 checkDay1Follow(day1StopPlace);   // "Follow the arrows to the jeepney stop"
+                // standing in a stop's E area: "Press [E] at the jeepney stop to ride" (once)
+                if (!day1JeepTipShown && currentInteraction != null && currentInteraction.type.equalsIgnoreCase("jeepney")) {
+                    day1JeepTipShown = true;
+                    tutorial.markFollowed();   // they found the stop
+                    tutorial.showJeep();
+                }
                 // (no money for the fare: checked when the stop is opened with E, see day1CheckFare)
                 break;
             case TO_SCHOOL:
