@@ -93,6 +93,10 @@ public class JeepneyScreen {
     private int day = 1;
     private String message = "";
     private float messageTimer = 0f;
+    // "not enough money" animation on YOUR MONEY: shakes, goes red and pulses, then settles back
+    private static final float NO_MONEY_TIME = 1f;      // seconds it lasts
+    private static final float NO_MONEY_SHAKE = 6f;     // how far it shakes left/right (pixels)
+    private float noMoneyTimer = 0f;
 
     // what the player chose (read after update returns RIDE)
     private JeepneyStop rideTo;
@@ -190,6 +194,7 @@ public class JeepneyScreen {
         while (choices.size() > MAX_ROWS) choices.remove(choices.size() - 1);
         selected = -1;
         messageTimer = 0f;
+        noMoneyTimer = 0f;
         open = true;
         viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
     }
@@ -261,6 +266,7 @@ public class JeepneyScreen {
     public int update(float delta) {
         if (!open) return NOTHING;
         if (messageTimer > 0f) messageTimer -= delta;
+        if (noMoneyTimer > 0f) noMoneyTimer = Math.max(0f, noMoneyTimer - delta);
 
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE) || Gdx.input.isKeyJustPressed(Input.Keys.E)) return close();
 
@@ -312,6 +318,8 @@ public class JeepneyScreen {
         int price = fare(distance);
         if (!gameState.spend(price)) {
             showMessage("Not enough money.");
+            SoundManager.playUi(SoundEffect.NO_FARE);   // no_money_for_jeep.ogg
+            noMoneyTimer = NO_MONEY_TIME;               // the money row shakes and goes red
             return NOTHING;
         }
         rideTo = to;
@@ -424,13 +432,34 @@ public class JeepneyScreen {
         batch.draw(pixel, TABLE_X, MONEY_ROW_Y + MONEY_LINE_ABOVE, TABLE_RIGHT - TABLE_X, 2f);
         batch.setColor(Color.WHITE);
         float textY = MONEY_ROW_Y + boldFont.getCapHeight() / 2f;
-        boldFont.setColor(PAGE_TEXT);
-        boldFont.draw(batch, "YOUR MONEY", TABLE_X + 8f, textY);
+
+        // not enough money: 0..1, strongest right after the RIDE click, fading out
+        float k = noMoneyTimer / NO_MONEY_TIME;
+        float age = NO_MONEY_TIME - noMoneyTimer;
+        float shake = k > 0f ? NO_MONEY_SHAKE * k * (float) Math.sin(age * 45f) : 0f;
+        float pulse = 1f + 0.25f * k * Math.abs((float) Math.sin(age * 9f));   // pops a bit bigger
+        if (k > 0f) {   // a soft red flash behind the row
+            batch.setColor(RED.r, RED.g, RED.b, 0.25f * k);
+            batch.draw(pixel, TABLE_X, MONEY_ROW_Y - 18f, TABLE_RIGHT - TABLE_X, 36f);
+            batch.setColor(Color.WHITE);
+        }
+
+        boldFont.setColor(k > 0f ? new Color(PAGE_TEXT).lerp(RED, k) : PAGE_TEXT);
+        boldFont.draw(batch, "YOUR MONEY", TABLE_X + 8f + shake * 0.5f, textY);
+
         String amount = String.valueOf(gameState.money);
+        float oldX = boldFont.getData().scaleX, oldY = boldFont.getData().scaleY;
+        boldFont.getData().setScale(oldX * pulse, oldY * pulse);
         layout.setText(boldFont, amount);
-        float amountX = TABLE_RIGHT - 8f - layout.width;
-        boldFont.draw(batch, amount, amountX, textY);
-        batch.draw(coin, amountX - MONEY_ICON - 8f, MONEY_ROW_Y - MONEY_ICON / 2f, MONEY_ICON, MONEY_ICON);
+        float amountX = TABLE_RIGHT - 8f - layout.width + shake;
+        boldFont.setColor(k > 0f ? new Color(PAGE_TEXT).lerp(RED, Math.min(1f, k * 1.5f)) : PAGE_TEXT);
+        boldFont.draw(batch, amount, amountX, MONEY_ROW_Y + boldFont.getCapHeight() / 2f);
+        boldFont.getData().setScale(oldX, oldY);
+
+        float icon = MONEY_ICON * pulse;
+        if (k > 0f) batch.setColor(1f, 1f - 0.6f * k, 1f - 0.6f * k, 1f);   // the coin goes red too
+        batch.draw(coin, amountX - icon - 8f, MONEY_ROW_Y - icon / 2f, icon, icon);
+        batch.setColor(Color.WHITE);
         boldFont.setColor(Color.WHITE);
     }
 

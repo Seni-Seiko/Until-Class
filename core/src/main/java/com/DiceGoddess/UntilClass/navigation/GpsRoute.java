@@ -35,8 +35,11 @@ public class GpsRoute {
     private static final Color GLOW = new Color(0f, 1f, 1f, 0.3f);
     private static final float LINE_PX = 5f;           // route thickness on screen (pixels)
     private static final float GLOW_PX = 13f;          // glow thickness on screen
-    private static final float DOT_SPACING_PX = 26f;   // moving dots along the route
-    private static final float DOT_SPEED_PX = 40f;     // how fast they move (pixels per second)
+    private static final float DOT_SPACING_PX = 30f;   // moving arrows along the route (gap between them)
+    private static final float ARROW_LEN_PX = 4.5f;    // arrow: from its middle to the tip (pixels)
+    private static final float ARROW_WIDE_PX = 5f;     // arrow: from the middle line to each wing tip
+    private static final float ARROW_THICK_PX = 2f;    // arrow: line thickness
+    private static final float DOT_SPEED_PX = 40f;     // how fast the arrows move (pixels per second)
     private static final float ICON_PX = 14f;          // icon circle radius on screen (full map; the minimap draws them smaller)
     private static final float MARKER_PX = 64f;        // pin markers (school) drawn this tall on the full map
     private static final float BOB_PX = 6f;            // how high the pin bobs (pixels)
@@ -249,19 +252,29 @@ public class GpsRoute {
         drawLine(shape, GLOW, GLOW_PX * unitsPerPixel);
         drawLine(shape, ROUTE, LINE_PX * unitsPerPixel);
 
-        // white dots flowing along the line toward the destination
-        shape.setColor(1f, 1f, 1f, 0.9f);
+        // white arrows (>) flowing along the line toward the destination
+        shape.setColor(1f, 1f, 1f, 0.95f);
+        float len = ARROW_LEN_PX * unitsPerPixel, wide = ARROW_WIDE_PX * unitsPerPixel;
+        float thick = ARROW_THICK_PX * unitsPerPixel;
         float spacing = DOT_SPACING_PX * unitsPerPixel;
         float offset = (time * DOT_SPEED_PX * unitsPerPixel) % spacing;
         float walked = 0f;
         for (int k = 0; k < path.size() - 1; k++) {
             Vector2 a = path.get(k), b = path.get(k + 1);
             float length = a.dst(b);
-            // first dot on this part: dots sit at offset, offset + spacing, ... measured from the start
+            if (length <= 0f) continue;
+            float dx = (b.x - a.x) / length, dy = (b.y - a.y) / length;   // direction of travel
+            float px = -dy, py = dx;                                        // sideways
+            // first arrow on this part: arrows sit at offset, offset + spacing, ... measured from the start
             float first = ((offset - walked) % spacing + spacing) % spacing;
             for (float d = first; d < length; d += spacing) {
                 float t = d / length;
-                shape.circle(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, LINE_PX * 0.4f * unitsPerPixel, 8);
+                float cx = a.x + (b.x - a.x) * t, cy = a.y + (b.y - a.y) * t;
+                float tipX = cx + dx * len, tipY = cy + dy * len;
+                float backX = cx - dx * len, backY = cy - dy * len;
+                shape.rectLine(backX + px * wide, backY + py * wide, tipX, tipY, thick);
+                shape.rectLine(backX - px * wide, backY - py * wide, tipX, tipY, thick);
+                shape.circle(tipX, tipY, thick / 2f, 6);   // neat point
             }
             walked += length;
         }

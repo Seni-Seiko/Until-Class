@@ -65,6 +65,20 @@ public class CutsceneScreen {
     private static final int FONT_SIZE = 32;        // PixelOperator, the lines
     private static final int NAME_FONT_SIZE = 32;   // PixelOperator-Bold, the name on the nameplate
     private static final int CONTINUE_HINT_LINES = 2;   // the "to continue" hint stays for this many lines
+
+    // the choice screen ("WHAT SHOULD WE DO?"): its own moment in the middle of the screen, so it isn't skipped
+    private static final float CHOICE_LOCK = 1.2f;          // SPACE / click can't pick for this long (stops skipping past it)
+    private static final float CHOICE_FADE = 0.35f;         // the dark layer and the buttons fade in
+    private static final float CHOICE_DIM = 0.6f;           // how dark the scene behind gets
+    private static final int CHOICE_TITLE_SIZE = 40;        // 04B_30, the big title
+    private static final float CHOICE_TITLE_Y = 500f;       // top of the title
+    private static final float BUTTON_W = 720f, BUTTON_H = 70f;
+    private static final float BUTTON_TOP = 400f;           // top of the first button
+    private static final float BUTTON_GAP = 22f;
+    private static final float BUTTON_EDGE = 4f;            // border thickness
+    private static final Color CHOICE_TITLE = Color.valueOf("FFD84A");   // yellow
+    private static final Color BUTTON_FILL = Color.valueOf("F3EBD3");    // cream, like the dialogue box
+    private static final Color BUTTON_EDGE_COLOR = Color.valueOf("3D2A5A");
     // --------------------------------------------------
 
     private static final String PLAYER_NAME = "andrew";     // stands on the left; everyone else on the right
@@ -79,6 +93,8 @@ public class CutsceneScreen {
     private final ShapeRenderer shape = new ShapeRenderer();
     private final BitmapFont font;
     private final BitmapFont nameFont;
+    private final BitmapFont choiceTitleFont;   // 04B_30, "WHAT SHOULD WE DO?"
+    private float choiceTimer;                  // seconds since the choice came up
     private final Texture dialogueBox, nameplate;
     private int continueHintLines = 0;   // lines left to show the "to continue" hint on
     private final GlyphLayout layout = new GlyphLayout();
@@ -118,6 +134,7 @@ public class CutsceneScreen {
         this.script = script;
         font = makeFont("fonts/PixelOperator.ttf", FONT_SIZE);
         nameFont = makeFont("fonts/PixelOperator-Bold.ttf", NAME_FONT_SIZE);
+        choiceTitleFont = makeOutlinedFont("fonts/04B_30__.TTF", CHOICE_TITLE_SIZE, 4);
         dialogueBox = new Texture("story/cutscene_dialogue.png");
         dialogueBox.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         nameplate = new Texture("story/cutscene_nameplate.png");
@@ -166,7 +183,10 @@ public class CutsceneScreen {
             if (typed >= saying.getText().length()) stopVoice();   // done typing: the voice stops
         }
 
-        if (choosing != null) updateChoice();
+        if (choosing != null) {
+            choiceTimer += delta;
+            updateChoice();
+        }
         else if (inputDelay <= 0f && nextPressed()) {
             SoundManager.playUi(SoundEffect.DIALOGUE_SKIP);
             next();
@@ -244,6 +264,8 @@ public class CutsceneScreen {
                 case CHOICE:
                     choosing = line;
                     hover = 0;
+                    choiceTimer = 0f;
+                    SoundManager.playUi(SoundEffect.MENU_OPEN);   // a sound so the player notices
                     return;
                 case SAY:
                     say(line);
@@ -344,8 +366,14 @@ public class CutsceneScreen {
         lastMouseX = mx;
         lastMouseY = my;
 
-        if (inputDelay > 0f) return;
+        if (inputDelay > 0f || choiceTimer < CHOICE_LOCK) return;   // a moment to read it first
         boolean pick = Gdx.input.isKeyJustPressed(Input.Keys.SPACE) || Gdx.input.isKeyJustPressed(Input.Keys.ENTER);
+        for (int i = 0; i < options.length && i < 9; i++) {      // [1], [2]: pick that one straight away
+            if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_1 + i)) {
+                hover = i;
+                pick = true;
+            }
+        }
         if (Gdx.input.justTouched()) {
             if (underMouse == -1) return;   // clicked beside the options: ignore
             hover = underMouse;
@@ -359,15 +387,16 @@ public class CutsceneScreen {
         startScene(target);
     }
 
-    private float optionY(int i) {
-        return BOX_Y + BOX_H - TEXT_PAD - 44f - i * 44f;   // top of option i's text
+    private float buttonY(int i) {
+        return BUTTON_TOP - BUTTON_H - i * (BUTTON_H + BUTTON_GAP);   // bottom of button i
     }
 
     private int optionUnderMouse() {
         viewport.unproject(mouse.set(Gdx.input.getX(), Gdx.input.getY(), 0));
+        float x = (SCREEN_W - BUTTON_W) / 2f;
         for (int i = 0; i < choosing.getOptions().length; i++) {
-            float top = optionY(i);
-            if (mouse.x >= BOX_X && mouse.x <= BOX_X + BOX_W && mouse.y <= top + 8f && mouse.y >= top - 36f) return i;
+            float y = buttonY(i);
+            if (mouse.x >= x && mouse.x <= x + BUTTON_W && mouse.y >= y && mouse.y <= y + BUTTON_H) return i;
         }
         return -1;
     }
@@ -396,11 +425,14 @@ public class CutsceneScreen {
             shape.end();
         }
 
-        batch.begin();
-        drawBox();
-        if (choosing != null) drawChoiceText();
-        else drawLineText();
-        batch.end();
+        if (choosing != null) {
+            drawChoiceScreen();
+        } else {
+            batch.begin();
+            drawBox();
+            drawLineText();
+            batch.end();
+        }
         Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
@@ -485,16 +517,66 @@ public class CutsceneScreen {
         }
     }
 
-    private void drawChoiceText() {
+    // the choice: the scene goes dark, a big yellow title, and one big button per option in the middle.
+    // The one picked by the mouse / W S is red and gently pulses. SPACE can't pick for the first moment.
+    private void drawChoiceScreen() {
         String[] options = choosing.getOptions();
-        font.setColor(HINT_TEXT);
-        font.draw(batch, "What should we do?", BOX_X + TEXT_PAD, BOX_Y + BOX_H - TEXT_PAD + 4f);
+        float in = Math.min(1f, choiceTimer / CHOICE_FADE);         // fade in
+        float pulse = 0.5f + 0.5f * (float) Math.sin(choiceTimer * 5f);
+        float bx = (SCREEN_W - BUTTON_W) / 2f;
+
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        shape.setColor(0f, 0f, 0f, CHOICE_DIM * in);
+        shape.rect(0, 0, SCREEN_W, SCREEN_H);
         for (int i = 0; i < options.length; i++) {
             boolean on = i == hover;
-            font.setColor(on ? PICKED : BOX_TEXT);
-            font.draw(batch, (on ? "> " : "  ") + options[i], BOX_X + TEXT_PAD, optionY(i));
+            float grow = on ? 6f + 3f * pulse : 0f;                 // the picked one is a bit bigger
+            float x = bx - grow, y = buttonY(i) - grow / 2f, w = BUTTON_W + grow * 2f, h = BUTTON_H + grow;
+            if (on) {   // a glowing yellow frame round it
+                shape.setColor(CHOICE_TITLE.r, CHOICE_TITLE.g, CHOICE_TITLE.b, in * (0.45f + 0.55f * pulse));
+                shape.rect(x - 4f, y - 4f, w + 8f, h + 8f);
+            }
+            shape.setColor(BUTTON_EDGE_COLOR.r, BUTTON_EDGE_COLOR.g, BUTTON_EDGE_COLOR.b, in);
+            shape.rect(x, y, w, h);
+            Color fill = on ? PICKED : BUTTON_FILL;
+            shape.setColor(fill.r, fill.g, fill.b, in);
+            shape.rect(x + BUTTON_EDGE, y + BUTTON_EDGE, w - BUTTON_EDGE * 2f, h - BUTTON_EDGE * 2f);
+        }
+        shape.end();
+
+        batch.begin();
+        // title, with a little drop-in as it appears
+        choiceTitleFont.setColor(CHOICE_TITLE.r, CHOICE_TITLE.g, CHOICE_TITLE.b, in);
+        choiceTitleFont.draw(batch, "WHAT SHOULD WE DO?", 0, CHOICE_TITLE_Y + 20f * (1f - in), SCREEN_W, Align.center, false);
+        font.setColor(1f, 0.97f, 0.85f, 0.85f * in);
+        font.draw(batch, "This choice changes how the day goes.", 0, CHOICE_TITLE_Y - 56f, SCREEN_W, Align.center, false);
+
+        // options: [1] Stay home...   [2] Go, but...
+        for (int i = 0; i < options.length; i++) {
+            boolean on = i == hover;
+            float mid = buttonY(i) + BUTTON_H / 2f;
+            String text = (i < 9 ? "[" + (i + 1) + "]  " : "") + options[i];
+            Color c = on ? NAME_TEXT : BOX_TEXT;
+            nameFont.setColor(c.r, c.g, c.b, in);
+            float w = KeyText.width(nameFont, text, 34f);
+            KeyText.draw(batch, nameFont, text, (SCREEN_W - w) / 2f, mid, 34f);
+        }
+
+        // how to pick: shows once SPACE works
+        if (choiceTimer >= CHOICE_LOCK) {
+            float a = Math.min(1f, (choiceTimer - CHOICE_LOCK) / 0.3f);
+            float oldX = font.getData().scaleX, oldY = font.getData().scaleY;
+            font.getData().setScale(oldX * 0.75f, oldY * 0.75f);
+            font.setColor(1f, 1f, 1f, 0.8f * a);
+            String hint = "[W] / [S] to choose   [SPACE] to confirm";
+            float hw = KeyText.width(font, hint, 26f);
+            KeyText.draw(batch, font, hint, (SCREEN_W - hw) / 2f, buttonY(options.length - 1) - 50f, 26f);
+            font.getData().setScale(oldX, oldY);
         }
         font.setColor(Color.WHITE);
+        nameFont.setColor(Color.WHITE);
+        choiceTitleFont.setColor(Color.WHITE);
+        batch.end();
     }
 
     // ---- pictures ----
@@ -585,6 +667,21 @@ public class CutsceneScreen {
         return f;
     }
 
+    // a font with a dark outline (for text on top of the picture, not on the cream box)
+    private BitmapFont makeOutlinedFont(String path, int size, int border) {
+        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal(path));
+        FreeTypeFontGenerator.FreeTypeFontParameter p = new FreeTypeFontGenerator.FreeTypeFontParameter();
+        p.size = size;
+        p.color = Color.WHITE;
+        p.borderWidth = border;
+        p.borderColor = BUTTON_EDGE_COLOR;
+        p.minFilter = Texture.TextureFilter.Nearest;
+        p.magFilter = Texture.TextureFilter.Nearest;
+        BitmapFont f = gen.generateFont(p);
+        gen.dispose();
+        return f;
+    }
+
     public void dispose() {
         for (Texture t : pictures.values()) {
             if (t != null) t.dispose();
@@ -596,6 +693,7 @@ public class CutsceneScreen {
         shape.dispose();
         font.dispose();
         nameFont.dispose();
+        choiceTitleFont.dispose();
         dialogueBox.dispose();
         nameplate.dispose();
     }

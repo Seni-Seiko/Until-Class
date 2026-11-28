@@ -341,7 +341,7 @@ public class ShopScreen {
         } else {
             gameState.bag.add(ItemCatalog.create(item.name));
             if (item.name.equals(ItemCatalog.RADIO)) gameState.ownsRadio = true;   // it's at home from now on
-            SoundManager.playUi(SoundEffect.PURCHASE);
+            SoundManager.playUi(SoundEffect.SHOP_BUY);   // sell_buy_item.wav
             boughtThisVisit = true;
             showMessage("Bought " + item.name + "!", green);
         }
@@ -373,7 +373,7 @@ public class ShopScreen {
         }
         gameState.bag.set(i, ItemCatalog.create(swapFor.name));
         if (swapFor.name.equals(ItemCatalog.RADIO)) gameState.ownsRadio = true;   // it's at home from now on
-        SoundManager.playUi(SoundEffect.PURCHASE);
+        SoundManager.playUi(SoundEffect.SHOP_BUY);   // sell_buy_item.wav
         boughtThisVisit = true;
         showMessage("Left your " + leaving.name + ", bought " + swapFor.name + "!", green);
         swapFor = null;

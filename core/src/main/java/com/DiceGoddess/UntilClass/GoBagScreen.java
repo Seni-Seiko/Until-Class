@@ -91,6 +91,7 @@ public class GoBagScreen {
     private BitmapFont font, smallFont;
     private BitmapFont nameFont, descFont;   // Pixel Operator (no outline), for the item info
     private BitmapFont tipFont;              // 210 Hayanbunpil, for the Day 1 tip
+    private String lastTip;                  // the Day 1 tip shown last frame (the tip sound plays when it changes)
     private final JeepneyNotice notice = new JeepneyNotice();   // draws the Day 3 flashlight banner
     private float stateTime = 0f;
 
@@ -414,6 +415,8 @@ public class GoBagScreen {
         if (!gameState.has("School ID")) tip = "Click the School ID to pack it. You need it to enter school!";
         else if (!gameState.has("Water")) tip = "Mom said to bring water. Pack the Water too.";
         else tip = "Only " + GameState.BAG_SIZE + " slots: pack for the weather. Then press START DAY.";
+        if (!tip.equals(lastTip)) SoundManager.playUi(SoundEffect.TIP);   // a new tip came up
+        lastTip = tip;
         drawTip(tip);
     }
 

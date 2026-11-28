@@ -21,7 +21,10 @@ public enum SoundEffect {
     PURCHASE(     "audio/sfx/power_big_ball.mp3",   0.8f,   0.05f),   // bought an item, or packed one in the go-bag
     MENU_OPEN(    "audio/sfx/menu_open.ogg",        0.8f,   0.1f),    // pressed E at a store
     HOVER(        "audio/sfx/hover.mp3",            0.6f,   0.03f),   // the mouse moved onto a menu button / choice
-    FLASHLIGHT(   "audio/sfx/button_press_in_game2.wav", 0.8f, 0.1f); // flashlight switched on or off
+    FLASHLIGHT(   "audio/sfx/button_press_in_game2.wav", 0.8f, 0.1f), // flashlight switched on or off
+    TIP(          "audio/sfx/forTips.mp3",          0.8f,   0.3f),    // a tip comes up on screen
+    SHOP_BUY(     "audio/sfx/sell_buy_item.wav",    0.8f,   0.05f),   // bought an item at a shop
+    NO_FARE(      "audio/sfx/no_money_for_jeep.ogg", 0.8f,  0.3f);    // tried to ride a jeepney without enough money
 
     private final String path;
     private final float volume;

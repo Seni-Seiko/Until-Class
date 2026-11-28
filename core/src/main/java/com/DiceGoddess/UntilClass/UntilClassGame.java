@@ -174,6 +174,11 @@ public class UntilClassGame extends ApplicationAdapter {
     private boolean mapTipAgainShown = false; // Day 3: the [M] map tip already came back today
     private boolean day1StartTalkWaiting = false; // Day 1: the opening lines wait until the tips are done
     private boolean day1CarWarned = false;        // Day 1: the "WATCH OUT FOR CARS" banner was shown
+    private boolean day1ClockWaitingForTalk = false;   // Day 1: the tutorial is done, the clock waits for the lines to end
+    private float day1FollowStart = -1f;
+    private boolean day1ShopOpened = false;      // Day 1: the player already went into the store before the snack part
+    private boolean day1BoughtEarly = false;     // ...and bought something there          // Day 1: distance to the store when the "follow the arrows" tip came up
+    private static final float DAY1_FOLLOW_DISTANCE = 250f;   // walk this much closer to the store to finish that tip
     private static final String DAY1_STORE = "7/11";  // the Day 1 tutorial store: its map name contains this
     private Texture pauseSnapshot;  // picture of the game, shown behind the pause menu
     private BitmapFont clockFont;   // pixel font for the clock beside the minimap
@@ -225,6 +230,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private Texture moneyIcon;
     private Texture girlIndicator, boyIndicator;  // map markers for the player (pointy end is the top)
     private ArrayList<MapInteraction> mapInteractions = new ArrayList<>(); // from the Tiled "interactions" layer
+    private final ArrayList<Rectangle> jeepAreasFromMap = new ArrayList<>(); // "jeepney" rectangles, given to stops later
     private MapInteraction currentInteraction;  // the one the player is standing in, or null
     private ShopScreen shopScreen;
     private Texture eKeyTex;  // "press E" picture shown above the player near an interaction
@@ -264,7 +270,9 @@ public class UntilClassGame extends ApplicationAdapter {
     // ---- storm hazards (see world/Hazards.java and world/Weather.java) ----
     private static final float SLIP_CHANCE = 0.25f;        // chance per second of sprinting on a wet road to slip
     private static final float FLOOD_STAMINA_DRAIN = 6f;   // stamina lost per second while wading in floodwater
-    private static final float MINIMAP_SIZE = 180f, MINIMAP_MARGIN = 20f;   // the minimap, top right (screen pixels)
+    private static final float MINIMAP_SIZE = 230f, MINIMAP_MARGIN = 24f;   // the minimap, top right (screen pixels)
+    private static final float MINIMAP_FRAME = 5f;          // dark purple frame round it (plus a thin cream line inside)
+    private static final Color MINIMAP_FRAME_DARK = Color.valueOf("3D2A5A"), MINIMAP_FRAME_LIGHT = Color.valueOf("F3EBD3");
     // the deadline: banner when a day's walk begins, and the countdown under the clock
     private static final float GOAL_BANNER_TIME = 4.5f;    // seconds the "SCHOOL STARTS AT 7:30" banner stays
     private static final float GOAL_BANNER_FRAME_TIME = 0.2f;   // ui/time_reminderN.png frames, if there are several
@@ -303,7 +311,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float FLASHLIGHT_RADIUS = 300f;   // world units: the clear circle around the player (light on or off)
     private static final float FLASHLIGHT_SOFT_START = 0.6f; // the light starts fading at this part of the radius (1 = hard edge)
     // flashlight OFF or not packed: black outside the circle, the day's darkness times this
-    // (Light rain 0.15 -> 0.38, Wind 0.25 -> 0.63, Heavy rain 0.3 -> 0.75, Severe 0.4 -> 0.9)...
+    // (Light rain 0.15 -> 0.38, Heavy rain 0.3 -> 0.75, Wind 0.33 -> 0.83, Severe 0.4 -> 0.9)...
     private static final float NO_LIGHT_MULT = 2.5f;
     private static final float NO_LIGHT_MAX = 0.9f;   // ...but never darker than this
     // flashlight ON: outside the circle is just the day's usual weather tint (at most 0.4)
@@ -329,6 +337,9 @@ public class UntilClassGame extends ApplicationAdapter {
     // ---- jeepneys (stops = "jeepney" points on the destinations layer; fares in JeepneyScreen.java) ----
     private static final float JEEP_STOP_AREA = 320f;       // the square around a stop where E works (bigger = easier to reach)
     private static final float RIDE_SCREEN_TIME = 2f;       // seconds of "Riding the jeepney..."
+    private static final float RIDE_SCREEN_MAX = 10f;       // ...but never longer than this while waiting for car_start
+    private float rideScreenAge = 0f;                       // seconds the ride screen has been up
+    private static final float RIDE_SKIP_DELAY = 0.3f;      // SPACE / ENTER / click can skip the ride screen after this long
     private JeepneyScreen jeepneyScreen;
     private final ArrayList<JeepneyStop> jeepStops = new ArrayList<>();
     private float rideTimer = 0f;
@@ -348,6 +359,16 @@ public class UntilClassGame extends ApplicationAdapter {
     private boolean itemUsedThisFrame = false;              // for the tutorial tip "press F to use it"
     private static final float GOAL_LEAVE_DISTANCE = 300f;  // "goal: home" counts once you walked this far away...
     private static final float GOAL_REACH_DISTANCE = 150f;  // ...and came back this close
+    private static final float HOME_TRIGGER_DOWN = 5f;      // the "back home" point sits this many pixels below the spawn
+    private String homeScenePending;                        // reached home: this cutscene plays after the pop-up lines
+    // Day 5, back home: after the lines, Andrew walks to the door and in (Lily follows), then the cutscene
+    private static final float HOUSE_DOOR_UP = 60f;         // the doorway is this far above the spawn point (world units)
+    private static final float HOUSE_WALK_SPEED = 120f;     // walking in, a bit slower than normal
+    private static final float HOUSE_INSIDE_WAIT = 0.5f;    // both inside: this long before the cutscene
+    private static final float HOUSE_MAX_TIME = 5f;         // in case Lily gets stuck: the cutscene starts anyway
+    private boolean enteringHouse, andrewInside, lilyInside;
+    private float enterTimer, insideTimer;
+    private int enterDx, enterDy;                           // walking direction, for the animation
     // screen shake when a vehicle hits the player
     private static final float SHAKE_TIME = 0.35f;      // seconds
     private static final float SHAKE_STRENGTH = 12f;    // how far the camera jumps, in game units
@@ -364,7 +385,9 @@ public class UntilClassGame extends ApplicationAdapter {
     private TutorialHints tutorial;   // Day 1 only
     private boolean inCutscene = false;
     private StoryStep storyStep;
-    private String objective = "";       // from "prompt:", shown under the stamina bar
+    private String objective = "";       // from "prompt:" (the bullet list below is what's drawn now)
+    private ObjectiveList objectives;    // all of today's objectives as bullets on the left
+    private float statusTop;             // where the status icons start (under the objective list), set each frame
     private String goalPlace, goalScene; // from "goal:" (only "home" for now)
     private boolean goalArmed = false;
     private float homeX, homeY;
@@ -657,6 +680,7 @@ public class UntilClassGame extends ApplicationAdapter {
         p.size = OBJECTIVE_FONT_SIZE;
         objectiveFont = objectiveGen.generateFont(p);
         objectiveGen.dispose();
+        objectives = new ObjectiveList();
 
         // libGDX only reports the mouse wheel as an event, so remember it for this frame
         Gdx.input.setInputProcessor(new com.badlogic.gdx.InputAdapter() {
@@ -796,6 +820,10 @@ public class UntilClassGame extends ApplicationAdapter {
 
             // the map is drawn at 2x scale
             Rectangle area = new Rectangle(r.x * 2f, r.y * 2f, r.width * 2f, r.height * 2f);
+            if (type.equalsIgnoreCase("jeepney")) {
+                jeepAreasFromMap.add(area);   // a stop's E area drawn in Tiled: given to the closest stop in loadJeepneyStops
+                continue;
+            }
             mapInteractions.add(new MapInteraction(area, type, shopId));
         }
 
@@ -827,7 +855,9 @@ public class UntilClassGame extends ApplicationAdapter {
             sound.play(SoundEffect.MENU_OPEN);   // same sound as opening a shop
             // shopId holds the stop's number in jeepStops
             if (day1ClockHeld()) startDay1Clock();   // went for the jeepney before finishing the tutorial
-            jeepneyScreen.open(jeepStops.get(Integer.parseInt(mi.shopId)), jeepStops, DaySettings.get(day).getJeepneys(), day);
+            JeepneyStop here = jeepStops.get(Integer.parseInt(mi.shopId));
+            jeepneyScreen.open(here, jeepStops, DaySettings.get(day).getJeepneys(), day);
+            day1CheckFare(here);   // Day 1: no money for any ride from here -> "we'll have to walk"
             if (day1Step != Day1Step.OFF && day1RideTo != null) jeepneyScreen.preselect(day1RideTo);   // Day 1: the stop near school
         } else {
             Gdx.app.log("Interaction", "No action for type '" + mi.type + "'");
@@ -1037,8 +1067,22 @@ public class UntilClassGame extends ApplicationAdapter {
         // riding a jeepney: a short black screen, then you're at the stop you picked
         if (rideTimer > 0f) {
             sound.requestLoop(LoopSound.game(day));   // the day's music keeps going during the ride
+            sound.requestLoop(LoopSound.CAR_START);   // the jeepney sets off (plays once)
             rideTimer -= delta;
+            rideScreenAge += delta;
             drawRide();
+            // the screen stays at least RIDE_SCREEN_TIME, and until car_start has played to the end
+            // (RIDE_SCREEN_MAX: in case the sound never reports it finished)
+            boolean soundDone = sound.isFinished(LoopSound.CAR_START);
+            if (rideTimer <= 0f && !soundDone && rideScreenAge < RIDE_SCREEN_MAX) rideTimer = 0.0001f;
+            // SPACE / ENTER / click skips it (same keys as the dialogue; not in the first moment, so the
+            // RIDE click itself doesn't skip it). car_start fades out by itself once it isn't asked for.
+            boolean skip = Gdx.input.isKeyJustPressed(Input.Keys.SPACE) || Gdx.input.isKeyJustPressed(Input.Keys.ENTER)
+                || Gdx.input.justTouched();
+            if (skip && rideScreenAge > RIDE_SKIP_DELAY) {
+                sound.play(SoundEffect.DIALOGUE_SKIP);
+                rideTimer = 0f;
+            }
             if (rideTimer <= 0f) finishRide();
             return;
         }
@@ -1391,6 +1435,7 @@ public class UntilClassGame extends ApplicationAdapter {
         if (Gdx.input.isKeyPressed(com.badlogic.gdx.Input.Keys.S)) dy -= 1;
         if (shopWasOpen || jeepWasOpen) { dx = 0; dy = 0; }  // WASD moves the panel cursor, not the player
         if (player.isStunned()) { dx = 0; dy = 0; }  // knocked down: no walking animation
+        if (enteringHouse) { dx = enterDx; dy = enterDy; }  // Day 5: walking into the house by himself
 
         boolean moving = (dx != 0 || dy != 0);
         if (moving) {
@@ -1436,7 +1481,7 @@ public class UntilClassGame extends ApplicationAdapter {
         boolean lilyBehind = lily.getY() >= player.getY();
         lily.setRaincoat(raincoatOn());   // Lily wears her raincoat while Andrew wears his...
         lily.setUmbrella(umbrellaOn());   // ...and opens her umbrella while his is open
-        if (lilyBehind) lily.draw(batch);
+        if (lilyBehind && !lilyInside) lily.draw(batch);   // (Day 5: hidden once inside the house)
 
         // blinks after a hit: hidden every other 0.1 seconds
         boolean blinkHidden = player.isInvulnerable() && (int) (player.getSafeTimer() * 10f) % 2 == 1;
@@ -1448,7 +1493,7 @@ public class UntilClassGame extends ApplicationAdapter {
             float s = SLIP_SPRITE_SIZE;
             float left = player.getCoreX() - s / 2f;
             batch.draw(slip, slipFlip ? left + s : left, player.getY() - 16, slipFlip ? -s : s, s);
-        } else if (!blinkHidden) {
+        } else if (!blinkHidden && !andrewInside) {
             if (eatTimer > 0f) {
                 // eating a snack: the eating picture until it is done (same size and place as the normal one)
                 batch.draw(eatingFrame, player.getX() - 16, player.getY() - 16, 64, 64);
@@ -1462,7 +1507,7 @@ public class UntilClassGame extends ApplicationAdapter {
                 batch.draw(frame, player.getX() - 16 + (flip ? 64 : 0), player.getY() - 16, flip ? -64 : 64, 64);
             }
         }
-        if (!lilyBehind) lily.draw(batch);
+        if (!lilyBehind && !lilyInside) lily.draw(batch);
         if (playerInWater) {
             splash.update(delta);
             splash.draw(batch, player.getCoreX(), player.getFeetBounds().y);
@@ -1500,6 +1545,13 @@ public class UntilClassGame extends ApplicationAdapter {
             // water zones and the feet area
             waterZones.drawDebug(shape);
             traffic.drawDebug(shape);
+
+            // where E works: jeepney stops in cyan, shops and everything else in orange
+            for (MapInteraction mi : mapInteractions) {
+                if (mi.type.equalsIgnoreCase("jeepney")) shape.setColor(0.2f, 0.9f, 1f, 1f);
+                else shape.setColor(1f, 0.6f, 0.1f, 1f);
+                shape.rect(mi.area.x, mi.area.y, mi.area.width, mi.area.height);
+            }
             Rectangle feet = player.getFeetBounds();
             shape.rect(feet.x, feet.y, feet.width, feet.height);
 
@@ -1567,7 +1619,9 @@ public class UntilClassGame extends ApplicationAdapter {
 
         // tutorial hint and pop-up lines (they keep running while you walk; hidden behind the map/shop)
         if (!showFullMap && !overlayOpen()) mapTalk.update(delta);   // paused while hidden, so no line is missed
+        updateGoingHome(delta);
         if (day1Step != Day1Step.OFF) updateDay1(day1Bought);
+        day1ClockAfterTalk();   // Day 1: the clock starts once the "Look at the time!" lines are done
         // Day 3: when Andrew says "Let me check the map", the "Press [M] to open the map" tip comes back (once)
         if (day == 3 && !mapTipAgainShown && mapTalk.currentText().toLowerCase().contains("check the map")) {
             mapTipAgainShown = true;
@@ -1624,10 +1678,10 @@ public class UntilClassGame extends ApplicationAdapter {
         float screenWidth = Gdx.graphics.getWidth();
         float screenHeight = Gdx.graphics.getHeight();
 
-        // right edge of the text: just left of the minimap (180 wide, 20 from the edge)
+        // right edge of the text: just left of the minimap and its frame
         float rightX = screenWidth - 20f;
         if (showMinimap) {
-            rightX = screenWidth - 180f - 20f - 10f;
+            rightX = screenWidth - MINIMAP_SIZE - MINIMAP_MARGIN - MINIMAP_FRAME - 10f;
         }
         float topY = screenHeight - 20f;
 
@@ -1654,7 +1708,7 @@ public class UntilClassGame extends ApplicationAdapter {
             float oldX = objectiveFont.getData().scaleX, oldY = objectiveFont.getData().scaleY;
             objectiveFont.getData().setScale(oldX * COUNTDOWN_SCALE, oldY * COUNTDOWN_SCALE);
             float right = screenWidth - MINIMAP_MARGIN;
-            float top = showMinimap ? screenHeight - MINIMAP_MARGIN - MINIMAP_SIZE - 8f : topY - 56f;
+            float top = showMinimap ? screenHeight - MINIMAP_MARGIN - MINIMAP_SIZE - MINIMAP_FRAME - 8f : topY - 56f;
             objectiveFont.draw(batch, countdown, right, top, 0, Align.right, false);
             objectiveFont.getData().setScale(oldX, oldY);
             objectiveFont.setColor(Color.WHITE);
@@ -1762,6 +1816,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
         if (schoolArrivalArea.contains(player.getCoreX(), player.getCoreY())) {
             arrivalTriggered = true;
+            objectives.finish("school");
             sound.play(SoundEffect.ARRIVED);
             boolean late = timeManager.isLate();
             arrivalMessage = late ? "You arrived late!" : "You arrived on time!";
@@ -1809,8 +1864,32 @@ public class UntilClassGame extends ApplicationAdapter {
             for (int n = 2; !usedNames.add(unique); n++) unique = name + " " + n;   // two stops near the same place
             int index = jeepStops.size();
             jeepStops.add(new JeepneyStop(d.getId(), unique, d.getX(), d.getY()));
-            Rectangle area = new Rectangle(d.getX() - JEEP_STOP_AREA / 2f, d.getY() - JEEP_STOP_AREA / 2f, JEEP_STOP_AREA, JEEP_STOP_AREA);
-            mapInteractions.add(new MapInteraction(area, "jeepney", String.valueOf(index)));
+        }
+
+        // E areas: rectangles with type "jeepney" on the Tiled "interactions" layer belong to the closest stop.
+        // A stop without one gets the old square around its point (JEEP_STOP_AREA).
+        boolean[] hasArea = new boolean[jeepStops.size()];
+        for (Rectangle area : jeepAreasFromMap) {
+            float cx = area.x + area.width / 2f, cy = area.y + area.height / 2f;
+            int best = -1;
+            float bestDist = Float.MAX_VALUE;
+            for (int i = 0; i < jeepStops.size(); i++) {
+                float dist = com.badlogic.gdx.math.Vector2.dst(cx, cy, jeepStops.get(i).getX(), jeepStops.get(i).getY());
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = i;
+                }
+            }
+            if (best < 0) continue;
+            hasArea[best] = true;
+            mapInteractions.add(new MapInteraction(area, "jeepney", String.valueOf(best)));
+        }
+        for (int i = 0; i < jeepStops.size(); i++) {
+            if (hasArea[i]) continue;
+            JeepneyStop s = jeepStops.get(i);
+            Rectangle area = new Rectangle(s.getX() - JEEP_STOP_AREA / 2f, s.getY() - JEEP_STOP_AREA / 2f, JEEP_STOP_AREA, JEEP_STOP_AREA);
+            mapInteractions.add(new MapInteraction(area, "jeepney", String.valueOf(i)));
+            Gdx.app.log("Jeepney", "'" + s.getName() + "' has no jeepney rectangle in Tiled: using a square around its point");
         }
         StringBuilder names = new StringBuilder();
         for (JeepneyStop s : jeepStops) names.append(s.getName()).append(" / ");
@@ -1824,10 +1903,12 @@ public class UntilClassGame extends ApplicationAdapter {
         rideTo = to;
         rideMinutes = jeepneyScreen.getRideMinutes();
         rideTimer = RIDE_SCREEN_TIME;
+        rideScreenAge = 0f;
         gameState.jeepneyRides++;
         // Day 1: they're riding now, so stop checking "enough money for the fare?" (the fare was just paid,
         // and the check would otherwise fire right away and play "not enough money" after the ride)
         if (day1Step == Day1Step.RIDE) day1Step = Day1Step.TO_SCHOOL;
+        if (day == 1) tutorial.markFollowed();   // made it onto the jeepney: the "follow the arrows" tip is done
     }
 
     // after the ride screen: the clock moved, you and Lily are at the stop
@@ -1910,7 +1991,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
     private void startDay1Tutorial() {
         if (!pickDay1Places(player.getCoreX(), player.getCoreY())) {   // map without stops: just the normal tips
-            tutorial.start(player);
+            tutorial.start(player, false);
             return;
         }
 
@@ -1918,7 +1999,11 @@ public class UntilClassGame extends ApplicationAdapter {
         // first stop: the store beside the jeepney stop (Lily's snack), then the jeepney
         objective = day1StorePlace != null ? "Go to the store to buy a snack" : "Walk to the jeepney stop";
         trackOnly(day1StorePlace != null ? day1StorePlace : day1StopPlace);
-        tutorial.start(player);
+        day1FollowStart = -1f;
+        day1ShopOpened = false;
+        day1BoughtEarly = false;
+        talkPlayed.add("day1_map_store");   // "Kuya, can we stop there?" never on Day 1: the snack lines are used instead
+        tutorial.start(player, day1StorePlace != null);   // with a store: "Follow the arrows on the map to the store"
     }
 
     // Day 1: the move / run / map tips are still showing. Pop-up lines wait until they are done.
@@ -1930,6 +2015,12 @@ public class UntilClassGame extends ApplicationAdapter {
     private void updateDay1(boolean boughtJustNow) {
         switch (day1Step) {
             case TO_STOP:
+                // already went into the store (E) before the tutorial got there / already bought something
+                if (shopScreen.isOpen()) day1ShopOpened = true;
+                if (boughtJustNow) day1BoughtEarly = true;
+                // "Follow the arrows...": done once the player got DAY1_FOLLOW_DISTANCE closer to the store (or is there)
+                if (day1StorePlace != null) checkDay1Follow(day1StorePlace);
+                if (day1ShopOpened) tutorial.markFollowed();   // they found the store already
                 // the tips are done: now the opening lines ("Do we really have to take this road?")
                 if (tutorial.basicsDone() && day1StartTalkWaiting) {
                     day1StartTalkWaiting = false;
@@ -1941,11 +2032,19 @@ public class UntilClassGame extends ApplicationAdapter {
                 }
                 // at the store (or the stop, if there is no store), and the tips are done: Lily wants a snack
                 Destination firstPlace = day1StorePlace != null ? day1StorePlace : day1StopPlace;
-                if (tutorial.basicsDone() && near(firstPlace, DAY1_NEAR)) {
+                boolean atStore = near(firstPlace, DAY1_NEAR) || (day1StorePlace != null && day1ShopOpened);
+                if (tutorial.basicsDone() && atStore) {
                     day1Step = Day1Step.SNACK;
                     talkPlayed.add("day1_map_store");   // the snack lines replace the usual store lines today
-                    talkEvent("snack");
-                    if (day1StorePlace != null) {
+                    // "Kuya, there's a store right there!" only if they haven't gone in yet
+                    if (day1ShopOpened) talkPlayed.add("day1_map_snack");
+                    else talkEvent("snack");
+                    if (day1StorePlace != null && day1BoughtEarly) {
+                        day1Step = Day1Step.USE_IT;     // already bought something: straight to "use it"
+                        objective = "Use your snack";
+                        trackOnly(day1StorePlace);
+                        tutorial.showUse();
+                    } else if (day1StorePlace != null) {
                         objective = "Buy a snack at the store";
                         trackOnly(day1StorePlace);
                         tutorial.showShop();
@@ -1960,33 +2059,57 @@ public class UntilClassGame extends ApplicationAdapter {
                     objective = "Use your snack";
                     tutorial.showUse();
                 } else if (!tutorial.isShowing() && !overlayOpen()) {
-                    startDay1Clock();                      // left without buying, or the tip gave up
+                    // left without buying: the tip comes back, buy something first
+                    // (unless buying is impossible: bag full or no money, then don't get stuck here)
+                    if (gameState.bag.size() >= GameState.BAG_SIZE || gameState.money <= 0) startDay1Clock();
+                    else tutorial.showShop();
                 }
                 break;
             case USE_IT:
-                if (itemUsedThisFrame || !tutorial.isShowing()) startDay1Clock();
+                if (itemUsedThisFrame) {                   // only goes on once an item was really used ([F])
+                    objectives.event("used");
+                    startDay1Clock();
+                }
                 break;
             case RIDE:
-                // at the stop but can't pay the fare anymore (spent it at the store): Andrew says so,
-                // and the plan changes to walking
-                if (near(day1StopPlace, DAY1_NEAR) && !canPayDay1Fare()) {
-                    talkEvent("nofare");
-                    day1Step = Day1Step.TO_SCHOOL;
-                    objective = "Walk to school on foot";
-                    if (day1SchoolPlace != null) trackOnly(day1SchoolPlace);
-                }
+                checkDay1Follow(day1StopPlace);   // "Follow the arrows to the jeepney stop"
+                // (no money for the fare: checked when the stop is opened with E, see day1CheckFare)
+                break;
+            case TO_SCHOOL:
+                checkDay1Follow(day1SchoolPlace);   // "Follow the arrows to school on foot" (after no fare)
                 break;
             default:
                 break;
         }
     }
 
-    // enough money for at least one ride from the Day 1 stop (the cheapest fare to any other stop)?
-    private boolean canPayDay1Fare() {
-        JeepneyStop from = null;
-        for (JeepneyStop s : jeepStops) {
-            if (s.getX() == day1StopPlace.getX() && s.getY() == day1StopPlace.getY()) from = s;
+    // a "Follow the arrows..." tip is up: done once the player got DAY1_FOLLOW_DISTANCE closer to target (or is there)
+    private void checkDay1Follow(Destination target) {
+        if (target == null || !tutorial.isFollowTip()) {
+            day1FollowStart = -1f;   // measured again from where the next follow tip comes up
+            return;
         }
+        float d = com.badlogic.gdx.math.Vector2.dst(player.getCoreX(), player.getCoreY(), target.getX(), target.getY());
+        if (day1FollowStart < 0f) day1FollowStart = d;
+        if (day1FollowStart - d >= DAY1_FOLLOW_DISTANCE || near(target, DAY1_NEAR)) tutorial.markFollowed();
+    }
+
+    // enough money for at least one ride from the Day 1 stop (the cheapest fare to any other stop)?
+    // Day 1: the player opened a jeepney stop (E). Not enough money for any ride from it (spent it at the store):
+    // Andrew says so, the plan changes to walking, and a tip shows the way
+    private void day1CheckFare(JeepneyStop from) {
+        if (day != 1 || day1Step != Day1Step.RIDE || canPayFareFrom(from)) return;
+        tutorial.markFollowed();             // the "to the jeepney stop" tip is done: they're here
+        talkEvent("nofare");                 // plays once the stop panel is closed
+        day1Step = Day1Step.TO_SCHOOL;
+        objective = "Walk to school on foot";
+        if (day1SchoolPlace != null) trackOnly(day1SchoolPlace);
+        day1FollowStart = -1f;
+        tutorial.showFollowSchool();         // "Follow the arrows to school on foot"
+    }
+
+    // enough money for at least one ride from this stop (the cheapest fare to any other stop)?
+    private boolean canPayFareFrom(JeepneyStop from) {
         if (from == null) return true;
         int cheapest = Integer.MAX_VALUE;
         for (JeepneyStop s : jeepStops) {
@@ -1996,14 +2119,27 @@ public class UntilClassGame extends ApplicationAdapter {
     }
 
     // the clock is held at 6:00 until the player has learned the basics
+    // ...and after that, until the pop-up lines ("Look at the time!") have finished
     private boolean day1ClockHeld() {
-        return day1Step == Day1Step.TO_STOP || day1Step == Day1Step.SNACK || day1Step == Day1Step.USE_IT;
+        return day1Step == Day1Step.TO_STOP || day1Step == Day1Step.SNACK || day1Step == Day1Step.USE_IT
+            || day1ClockWaitingForTalk;
     }
 
-    // the clock jumps ahead and starts. It is set so that riding the jeepney from the stop gets to school
-    // on time but walking all the way is late (worked out from the real walking routes on the map).
+    // the tutorial is over: the "Look at the time!" lines play, then (day1ClockAfterTalk) the clock starts
     private void startDay1Clock() {
         day1Step = Day1Step.RIDE;
+        objectives.skipBefore("ride");   // snack not bought / not used: greyed out, the ride is next
+        talkEvent("clock");
+        objective = "Ride the jeepney: press [E] at the stop";
+        trackOnly(day1StopPlace);
+        day1ClockWaitingForTalk = true;
+        day1ClockAfterTalk();            // no lines playing: starts right away
+    }
+
+    // every frame while waiting: once nobody is talking, the clock starts running
+    private void day1ClockAfterTalk() {
+        if (!day1ClockWaitingForTalk || mapTalk.isTalking()) return;
+        day1ClockWaitingForTalk = false;
         showGoalBanner();   // the clock starts now: "SCHOOL STARTS AT 7:30"
         // Day 1 is gentle: the clock simply starts running from 6:00 (no jump ahead), so there is plenty of time.
         // The route times still go to the log, to see how much time is spare.
@@ -2011,13 +2147,11 @@ public class UntilClassGame extends ApplicationAdapter {
         Gdx.app.log("Day1", String.format("walk %.1f min, ride %.1f min -> the clock starts at 6:00 with %.1f min left",
             minutes[0], minutes[1] == Float.MAX_VALUE ? -1f : minutes[1], timeManager.getDeadline() - timeManager.getCurrentTime()));
 
-        talkEvent("clock");
         reminderText = "The clock is running!";
         reminderLate = false;
         reminderTimer = REMINDER_TIME;
+        if (day1Step == Day1Step.RIDE) tutorial.showFollowStop();   // "Follow the arrows to the jeepney stop"
         sound.play(SoundEffect.TIME_LEFT);
-        objective = "Ride the jeepney: press [E] at the stop";
-        trackOnly(day1StopPlace);
     }
 
     // got off the jeepney: last part, walk to school
@@ -2025,6 +2159,8 @@ public class UntilClassGame extends ApplicationAdapter {
         day1Step = Day1Step.TO_SCHOOL;
         objective = "Get to school before class starts";
         if (day1SchoolPlace != null) trackOnly(day1SchoolPlace);
+        day1FollowStart = -1f;
+        if (day1SchoolPlace != null) tutorial.showFollowAfterRide();   // "Follow the arrows to school"
     }
 
     // track the school on the GPS (Days 2 and on start with this; click it on the map to turn it off)
@@ -2136,6 +2272,7 @@ public class UntilClassGame extends ApplicationAdapter {
     // opens the full map (M), centred on the player
     private void openFullMap() {
         showFullMap = true;
+        objectives.event("map");   // Day 3: "Check the map [M]"
         mapCamera.position.set(player.getCoreX(), player.getCoreY(), 0);
         mapCamera.zoom = 3f;
         mapCamera.update();
@@ -2428,15 +2565,63 @@ public class UntilClassGame extends ApplicationAdapter {
     // "goal: home -> scene": walk away from home, then come back to play the scene
     private void checkGoal() {
         if (!"home".equals(goalPlace)) return;
-        float distance = com.badlogic.gdx.math.Vector2.dst(player.getX(), player.getY(), homeX, homeY);
+        float distance = com.badlogic.gdx.math.Vector2.dst(player.getX(), player.getY(), homeX, homeY - HOME_TRIGGER_DOWN);
         if (distance > GOAL_LEAVE_DISTANCE) goalArmed = true;
         if (goalArmed && distance < GOAL_REACH_DISTANCE) {
-            String scene = goalScene;
+            homeScenePending = goalScene;
             goalPlace = null;
             wentHome = true;           // for the end summary: turned back home
+            objectives.finish("home");
             arrivalTriggered = true;   // stop walking, same as arriving at school
             recordArrival(false);      // going home safely is never "late"
-            playStory(scene, StoryStep.SCHOOL);
+            // back at the door: "dayN_map_home" pop-up lines first (if written), then the cutscene
+            mapTalk.clear();
+            talkEvent("home");
+        }
+    }
+
+    // the home pop-up lines are done: walk into the house, then the "goal: home" cutscene
+    private void updateGoingHome(float delta) {
+        if (homeScenePending == null) return;
+        if (!enteringHouse) {
+            if (mapTalk.isTalking()) return;   // the lines first
+            enteringHouse = true;
+            andrewInside = false;
+            lilyInside = false;
+            enterTimer = 0f;
+            insideTimer = 0f;
+        }
+        enterTimer += delta;
+        float doorY = homeY + HOUSE_DOOR_UP;
+
+        // Andrew: line up with the door, then walk up through it (and on a bit, so Lily's trail leads inside)
+        float step = HOUSE_WALK_SPEED * delta;
+        float px = player.getX(), py = player.getY();
+        enterDx = 0;
+        enterDy = 0;
+        if (Math.abs(px - homeX) > 2f) {
+            enterDx = px < homeX ? 1 : -1;
+            px += enterDx * Math.min(step, Math.abs(px - homeX));
+        } else if (py < doorY + 80f) {
+            px = homeX;
+            enterDy = 1;
+            py += step;
+        }
+        player.teleport(px, py);
+        lily.update(delta, px, py);   // she follows his footsteps in
+        if (py >= doorY) andrewInside = true;
+        if (lily.getY() >= doorY) lilyInside = true;
+
+        if ((andrewInside && lilyInside) || enterTimer > HOUSE_MAX_TIME) {
+            andrewInside = true;
+            lilyInside = true;
+            insideTimer += delta;
+            if (insideTimer >= HOUSE_INSIDE_WAIT) {
+                String scene = homeScenePending;
+                homeScenePending = null;
+                enteringHouse = false;
+                playStory(scene, StoryStep.SCHOOL);
+            }
         }
     }
 
@@ -2499,15 +2684,21 @@ public class UntilClassGame extends ApplicationAdapter {
         slowedByWater = false;
         showFullMap = false;
         objective = "";
+        objectives.clear();   // filled when gameplay starts (afterStory LEAVE)
         talkPlayed.clear();
         gps.clear();
         remindersShown.clear();
         day1Step = Day1Step.OFF;   // the guided tutorial starts again only on Day 1 (when gameplay begins)
+        day1ClockWaitingForTalk = false;
         tutorial.stop();
         reminderTimer = 0f;
         goalPlace = null;
         goalScene = null;
         goalArmed = false;
+        homeScenePending = null;
+        enteringHouse = false;
+        andrewInside = false;
+        lilyInside = false;
         advisoryScreen.setDay(newDay);
 
         // the "Day N" loading screen first; render() starts the morning cutscene when it is over
@@ -2609,7 +2800,11 @@ public class UntilClassGame extends ApplicationAdapter {
                 for (Item item : gameState.bag) {
                     if (item.name.equals(ItemCatalog.FLASHLIGHT)) item.on = false;
                 }
-                if (day == 1) startDay1Tutorial();                    // guided tutorial, clock held at 6:00 (banner when it starts)
+                objectives.startDay(day, classTimeText());            // today's bullet list on the left
+                if (day == 1) {
+                    startDay1Tutorial();                              // guided tutorial, clock held at 6:00 (banner when it starts)
+                    if (day1Step == Day1Step.OFF) objectives.skipBefore("cars");   // map without stops: no snack / ride steps
+                }
                 talkEvent("start");                                   // (Day 1: waits until the tips are done)
                 if (day != 1) {
                     trackSchool();                                     // other days: the GPS route to school is already on
@@ -2681,11 +2876,13 @@ public class UntilClassGame extends ApplicationAdapter {
         todaySolids.addAll(solids);
         updateGpsGrid();
         objective = "Explore the town!";
+        objectives.startExplore();
     }
 
     // something happened during gameplay: play "dayN_map_<event>" if it is written, once per day
     private void talkEvent(String event) {
         if (exploring) return;   // exploring after the end: no pop-up lines
+        objectives.event(event); // ticks off / fails today's bullets (even while the Day 1 tips hold the lines back)
         if (day1TipsFirst()) {
             // Day 1 tips first: the opening lines wait for them; the others can happen again later
             if (event.equals("start")) day1StartTalkWaiting = true;
@@ -2702,25 +2899,24 @@ public class UntilClassGame extends ApplicationAdapter {
     private String withClassTime(String text) {
         String lower = text.toLowerCase();
         if (!lower.startsWith("get to school") || lower.startsWith("get to school before 7")) return text;
-        String time = (CLASS_START / 60 % 12 == 0 ? 12 : CLASS_START / 60 % 12) + ":" + String.format("%02d", CLASS_START % 60);
+        String time = classTimeText();
         String rest = text.substring("get to school".length());
         if (rest.toLowerCase().startsWith(" before class starts")) rest = rest.substring(" before class starts".length());
         return "Get to school before " + time + rest;
     }
 
-    // the current objective under the stamina bar, and the money under that
+    // today's objective bullets under the stamina bar, and the time reminder under them
     private void drawObjective() {
         float screenWidth = Gdx.graphics.getWidth();
         float screenHeight = Gdx.graphics.getHeight();
         batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
         batch.begin();
-        if (!objective.isEmpty()) {
-            // already late (and the goal is school, not home): the plan doesn't matter anymore, just get there
-            boolean lateForSchool = timeManager.isLate() && !"home".equals(goalPlace) && !arrivalTriggered;
-            String shown = lateForSchool ? "Get to school, even if you're late" : withClassTime(objective);
-            KeyText.draw(batch, objectiveFont, "Objective: " + shown, OBJECTIVE_X,
-                screenHeight - OBJECTIVE_FROM_TOP - objectiveFont.getCapHeight() / 2f, 26f);   // [E] etc. as key pictures
-        }
+        // today's objectives as bullets (the late text shows on the school bullet once class has started)
+        boolean lateForSchool = !exploring && timeManager.isLate() && !arrivalTriggered;
+        float listBottom = objectives.draw(batch, OBJECTIVE_X, screenHeight - OBJECTIVE_FROM_TOP, lateForSchool);
+        boolean hasList = !objectives.isEmpty();
+        float reminderTop = hasList ? listBottom - 6f : screenHeight - OBJECTIVE_FROM_TOP;
+        statusTop = screenHeight - Math.max(STATUS_FROM_TOP, screenHeight - reminderTop + REMINDER_BELOW);
 
         // time reminder: flashes, then fades out
         if (reminderTimer > 0f) {
@@ -2739,8 +2935,7 @@ public class UntilClassGame extends ApplicationAdapter {
                 if (reminderLate) objectiveFont.setColor(1f, 0.25f, 0.25f, fade);
                 else objectiveFont.setColor(1f, 0.85f, 0.2f, fade);
             }
-            float y = screenHeight - OBJECTIVE_FROM_TOP - (objective.isEmpty() ? 0f : REMINDER_BELOW);
-            objectiveFont.draw(batch, reminderText, OBJECTIVE_X, y);
+            objectiveFont.draw(batch, reminderText, OBJECTIVE_X, reminderTop);
             objectiveFont.setColor(Color.WHITE);
         }
         batch.end();
@@ -2795,7 +2990,7 @@ public class UntilClassGame extends ApplicationAdapter {
         float screenHeight = Gdx.graphics.getHeight();
         batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
         batch.begin();
-        float top = screenHeight - STATUS_FROM_TOP;   // top of the next icon
+        float top = statusTop > 0f ? statusTop : screenHeight - STATUS_FROM_TOP;   // top of the next icon (under the list)
         for (int i = 0; i < active.length; i++) {
             // (the explanation no longer pops up by itself when a status starts: it covered the screen.
             //  It only shows while the mouse is on the icon.)
@@ -3185,7 +3380,7 @@ public class UntilClassGame extends ApplicationAdapter {
         // everything except the hazard tiles (a surprise), unless the Radio was used today
         mapRenderer.render(radioHeard ? mapAllLayers : mapViewLayers);
 
-        // GPS route on the minimap too (720 game units across 180 pixels)
+        // GPS route on the minimap too (720 game units across MINIMAP_SIZE pixels)
         float miniUnitsPerPixel = 720f * minimapCamera.zoom / width;
         gps.drawRoute(shape, minimapCamera, miniUnitsPerPixel * 0.7f);
         gps.drawIcons(shape, minimapCamera, miniUnitsPerPixel * 0.39f, null);   // same size as before the full-map icons grew
@@ -3214,9 +3409,19 @@ public class UntilClassGame extends ApplicationAdapter {
 
         shape.setProjectionMatrix(screenCamera.combined);
 
-        shape.begin(ShapeRenderer.ShapeType.Line);
-        shape.setColor(Color.WHITE);
-        shape.rect(x - 2, y - 2, width + 4, height + 4);
+        // frame: thick dark purple outside, a thin cream line against the map (the game's UI colours)
+        float f = MINIMAP_FRAME;
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        shape.setColor(MINIMAP_FRAME_DARK);
+        shape.rect(x - f, y - f, width + f * 2f, f);           // bottom
+        shape.rect(x - f, y + height, width + f * 2f, f);      // top
+        shape.rect(x - f, y, f, height);                       // left
+        shape.rect(x + width, y, f, height);                   // right
+        shape.setColor(MINIMAP_FRAME_LIGHT);
+        shape.rect(x, y, width, 2f);
+        shape.rect(x, y + height - 2f, width, 2f);
+        shape.rect(x, y, 2f, height);
+        shape.rect(x + width - 2f, y, 2f, height);
         shape.end();
 
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -3255,6 +3460,7 @@ public class UntilClassGame extends ApplicationAdapter {
         if (loadingTexture != null) loadingTexture.dispose();
         clockFont.dispose();
         objectiveFont.dispose();
+        objectives.dispose();
         staminaFont.dispose();
         shopScreen.dispose();
         eKeyTex.dispose();

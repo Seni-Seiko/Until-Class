@@ -66,6 +66,14 @@ public class TrafficManager {
     private final Rectangle crosswalkFront = new Rectangle();
     private final Rectangle vehicleBox = new Rectangle();
 
+    // ---- vehicles from any lane don't drive into each other (crossings, merging lanes, corners) ----
+    private static final float CAR_LOOK_AHEAD = 30f;   // a vehicle stops if another one is this close in front
+    private static final float CAR_PATH_PART = 0.6f;   // ...in the middle 60% of its width (not the lane beside it)
+    private static final float CROSS_GIVE_UP = 4f;     // stuck this long (a jam): it drives on anyway
+    private final ArrayList<Vehicle> allVehicles = new ArrayList<>();
+    private final Rectangle myPath = new Rectangle(), myBox = new Rectangle();
+    private final Rectangle otherPath = new Rectangle(), otherBox = new Rectangle();
+
     // scale = how much bigger the map is drawn than in Tiled (2 in this game)
     public TrafficManager(TiledMap map, float scale) {
         loadCrosswalks(map, scale);
@@ -192,6 +200,8 @@ public class TrafficManager {
             player.getHitbox().getWidth(), player.getHitbox().getHeight());
 
         boolean onCrosswalk = updateCrosswalks(delta);   // cars are giving way, so no honking
+        allVehicles.clear();
+        for (ArrayList<Vehicle> list : vehiclesByLane) allVehicles.addAll(list);
         boolean honk = false;
         boolean hit = false;
         for (int i = 0; i < lanes.size(); i++) {
@@ -214,6 +224,15 @@ public class TrafficManager {
                     float gap = (ahead.getDistance() - ahead.getLength() / 2f)
                         - (vehicle.getDistance() + vehicle.getLength() / 2f);
                     if (gap < MIN_GAP) blocked = true;
+                }
+                if (!blocked) {
+                    // another vehicle (any lane) right in front: wait, unless stuck in a jam for too long
+                    if (vehicleInTheWay(vehicle)) {
+                        vehicle.setCrossWait(vehicle.getCrossWait() + delta);
+                        if (vehicle.getCrossWait() < CROSS_GIVE_UP) blocked = true;
+                    } else {
+                        vehicle.setCrossWait(0f);
+                    }
                 }
 
                 if (!vehicle.update(delta, blocked)) {
@@ -238,12 +257,40 @@ public class TrafficManager {
 
             spawnTimers.set(i, spawnTimers.get(i) - delta);
             if (spawnTimers.get(i) <= 0f && canSpawn(lane, vehicles)) {
-                vehicles.add(randomVehicle(lane, 0f));
-                spawnTimers.set(i, lane.getSpawnInterval());
+                Vehicle fresh = randomVehicle(lane, 0f);
+                if (!spotTaken(fresh)) {   // a vehicle from another lane is on the start: try again next frame
+                    vehicles.add(fresh);
+                    allVehicles.add(fresh);
+                    spawnTimers.set(i, lane.getSpawnInterval());
+                }
             }
         }
         if (hit) return TrafficEvent.HIT;
         return honk ? TrafficEvent.HONK : TrafficEvent.NONE;
+    }
+
+    // is another vehicle (from any lane) on the road just in front of this one? When two are in each
+    // other's way (both nosing into a crossing), the one with the lower id goes first, so they don't both wait forever.
+    private boolean vehicleInTheWay(Vehicle vehicle) {
+        vehicle.pathArea(myPath, CAR_LOOK_AHEAD, CAR_PATH_PART);
+        vehicle.bounds(myBox);
+        for (Vehicle other : allVehicles) {
+            if (other == vehicle) continue;
+            if (!myPath.overlaps(other.bounds(otherBox))) continue;
+            boolean mutual = other.pathArea(otherPath, CAR_LOOK_AHEAD, CAR_PATH_PART).overlaps(myBox);
+            if (mutual && vehicle.getId() < other.getId()) continue;   // we go first
+            return true;
+        }
+        return false;
+    }
+
+    // would this new vehicle appear on top of one already on the road?
+    private boolean spotTaken(Vehicle fresh) {
+        fresh.bounds(myBox);
+        for (Vehicle other : allVehicles) {
+            if (myBox.overlaps(other.bounds(otherBox))) return true;
+        }
+        return false;
     }
 
     // wet roads (rain): cars brake later, so stepping in front of one is more dangerous

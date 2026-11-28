@@ -45,6 +45,11 @@ Andrew: You're right. We're going home.
 Lily: Kuya! The wire!
 Andrew: I'm okay... Let's get away from here.
 
+// back at the door after choosing to go (goal: home): these play on the map, then day5_ending
+# day5_map_home
+Andrew: Whoops, I left something.
+Lily: Kuya, your phone just got a notification!
+
 
 # day5_school
 bg: school

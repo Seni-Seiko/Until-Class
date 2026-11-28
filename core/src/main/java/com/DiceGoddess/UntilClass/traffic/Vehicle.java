@@ -75,6 +75,43 @@ public class Vehicle implements Collidable {
         }
     }
 
+    // the road just ahead, narrower than the vehicle (part = 0.6 -> 60% of its width), so cars in the
+    // lane beside it don't count, only ones really in its way
+    public Rectangle pathArea(Rectangle out, float ahead, float part) {
+        frontArea(out, ahead);
+        if (direction.isHorizontal()) {
+            float cut = out.height * (1f - part) / 2f;
+            out.y += cut;
+            out.height -= cut * 2f;
+        } else {
+            float cut = out.width * (1f - part) / 2f;
+            out.x += cut;
+            out.width -= cut * 2f;
+        }
+        return out;
+    }
+
+    // its box on the road right now, written into out
+    public Rectangle bounds(Rectangle out) {
+        return out.set(getX(), getY(), getHitbox().getWidth(), getHitbox().getHeight());
+    }
+
+    private static int nextId = 0;
+    private final int id = nextId++;      // who goes first when two vehicles block each other (lower goes)
+    private float crossWait = 0f;         // seconds waiting for a vehicle from another lane
+
+    public int getId() {
+        return id;
+    }
+
+    public float getCrossWait() {
+        return crossWait;
+    }
+
+    public void setCrossWait(float seconds) {
+        crossWait = seconds;
+    }
+
     public float getDistance() {
         return distance;
     }

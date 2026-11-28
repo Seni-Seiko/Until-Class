@@ -7,7 +7,7 @@ public enum Weather {
     CLEAR(        0f,    0f,    false,    false),
     LIGHT_RAIN(   0.5f,  0.15f, true,     false),
     HEAVY_RAIN(   1f,    0.3f,  true,     false),
-    WIND(         0.3f,  0.25f, true,     true),
+    WIND(         0.3f,  0.33f, true,     true),    // Day 4: a bit darker than Day 3, it is getting serious
     SEVERE(       1f,    0.4f,  true,     true);
 
     private final float rain;       // 0 = no rain, 1 = heavy rain

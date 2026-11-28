@@ -2,6 +2,8 @@ package com.DiceGoddess.UntilClass.story;
 
 import com.DiceGoddess.UntilClass.KeyText;
 import com.DiceGoddess.UntilClass.Player;
+import com.DiceGoddess.UntilClass.audio.SoundEffect;
+import com.DiceGoddess.UntilClass.audio.SoundManager;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
@@ -23,6 +25,10 @@ public class TutorialHints {
         MOVE("Use", "ui/wasd_keys.png", 48f, "to move"),
         SPRINT("Hold", "ui/key_shift.png", 32f, "to run (uses stamina)"),
         MAP("Press", "ui/key_m.png", 32f, "to open the map"),
+        FOLLOW("", null, 32f, "Follow the arrows on the map to the store"),   // Day 1: done when the player heads there
+        FOLLOW_STOP("", null, 32f, "Follow the arrows to the jeepney stop"),  // Day 1: once the clock starts
+        FOLLOW_SCHOOL("", null, 32f, "Follow the arrows to school on foot"),  // Day 1: no money left for the fare
+        FOLLOW_AFTER_RIDE("", null, 32f, "Follow the arrows to school"),      // Day 1: just got off the jeepney
         SHOP("Press", "ui/key_e.png", 32f, "at the store to buy a snack"),
         USE("", null, 32f, "Pick it with [1]-[4] or [WHEEL], press [F] to use it");   // [x] = key picture (KeyText)
 
@@ -41,7 +47,10 @@ public class TutorialHints {
     private static final float MOVE_DISTANCE = 200f;  // walk this far to finish "WASD to move"
     private static final float SPRINT_TIME = 0.8f;    // sprint this long to finish the SHIFT tip
     private static final float GAP = 0.8f;            // pause before the next tip shows
-    private static final float GIVE_UP = 30f;         // a tip goes away after this many seconds anyway
+    private static final float GIVE_UP = 30f;         // a tip that is not required (Day 3 map tip) goes away after this long
+    private boolean required = false;                 // Day 1 tutorial: the tip stays until the player really does it
+    private boolean withFollow = false;               // after the map tip: "Follow the arrows..." (Day 1 with a store)
+    private boolean followed = false;                 // the game saw the player head toward the store
     private static final float BOX_Y = 164f;         // from the bottom of the screen (above the pop-up lines and inventory)
     private static final float TEXT_SCALE = 1.5f;     // the tips are this much bigger than the objective text, to be noticed
     private static final float SPACE = 10f;           // between words and the key picture
@@ -74,7 +83,12 @@ public class TutorialHints {
         }
     }
 
-    public void start(Player player) {
+    // Day 1: WASD -> SHIFT -> M, each one stays until the player has done it
+    // follow = also the "Follow the arrows on the map to the store" tip after the map one
+    public void start(Player player, boolean follow) {
+        required = true;
+        withFollow = follow;
+        followed = false;
         step = 0;
         basicsDone = false;
         gapTimer = GAP;
@@ -88,23 +102,56 @@ public class TutorialHints {
         step = -1;
     }
 
+    // the "Follow the arrows..." tip is on screen
+    public boolean isFollowTip() {
+        return (step == Hint.FOLLOW.ordinal() || step == Hint.FOLLOW_STOP.ordinal()
+            || step == Hint.FOLLOW_SCHOOL.ordinal() || step == Hint.FOLLOW_AFTER_RIDE.ordinal()) && gapTimer <= 0f;
+    }
+
+    // "Follow the arrows to school" (Day 1, just got off the jeepney)
+    public void showFollowAfterRide() {
+        required = true;
+        showOnly(Hint.FOLLOW_AFTER_RIDE);
+    }
+
+    // "Follow the arrows to school on foot" (Day 1, no money for the jeepney)
+    public void showFollowSchool() {
+        required = true;
+        showOnly(Hint.FOLLOW_SCHOOL);
+    }
+
+    // "Follow the arrows to the jeepney stop": stays until the game says they're heading there (markFollowed)
+    public void showFollowStop() {
+        required = true;
+        showOnly(Hint.FOLLOW_STOP);
+    }
+
+    // the player is following the route: the follow tip is done
+    public void markFollowed() {
+        followed = true;
+    }
+
     // "Press [M] to open the map" again (Day 3: "Let me check the map")
     public void showMap() {
+        required = false;   // just a reminder: goes away by itself
         showOnly(Hint.MAP);
     }
 
-    // "Press [E] at the store to buy a snack" (the Day 1 store is close)
+    // "Press [E] at the store to buy a snack" (the Day 1 store is close): stays until the shop is opened
     public void showShop() {
+        required = true;
         showOnly(Hint.SHOP);
     }
 
-    // "Pick it with 1-4..., press F to use it" (just bought something)
+    // "Pick it with 1-4..., press F to use it" (just bought something): stays until an item is used
     public void showUse() {
+        required = true;
         showOnly(Hint.USE);
     }
 
     private void showOnly(Hint hint) {
         step = hint.ordinal();
+        followed = false;
         gapTimer = GAP;
         shownTime = 0f;
         progress = 0f;
@@ -130,7 +177,17 @@ public class TutorialHints {
         lastY = player.getY();
 
         if (gapTimer > 0f) {
+            // a panel is open (shop, jeepney stop, full map): the next tip waits until it is closed.
+            // If it is already done meanwhile (e.g. "press E at the store" while in the store), it is skipped.
+            if (mapOpen || shopOpen) {
+                Hint waiting = Hint.values()[step];
+                boolean already = (waiting == Hint.MAP && mapOpen) || (waiting == Hint.SHOP && shopOpen)
+                    || (waiting == Hint.USE && itemUsed) || (isFollow(waiting) && followed);
+                if (already) finish();
+                return;
+            }
             gapTimer -= delta;
+            if (gapTimer <= 0f) SoundManager.playUi(SoundEffect.TIP);   // the tip appears now
             return;
         }
         shownTime += delta;
@@ -148,6 +205,12 @@ public class TutorialHints {
             case MAP:
                 done = mapOpen;
                 break;
+            case FOLLOW:
+            case FOLLOW_STOP:
+            case FOLLOW_SCHOOL:
+            case FOLLOW_AFTER_RIDE:
+                done = followed;
+                break;
             case SHOP:
                 done = shopOpen;
                 break;
@@ -156,11 +219,22 @@ public class TutorialHints {
                 break;
         }
 
-        if (done || shownTime >= GIVE_UP) {
+        if (done || (!required && shownTime >= GIVE_UP)) finish();
+    }
+
+    private static boolean isFollow(Hint h) {
+        return h == Hint.FOLLOW || h == Hint.FOLLOW_STOP || h == Hint.FOLLOW_SCHOOL || h == Hint.FOLLOW_AFTER_RIDE;
+    }
+
+    // the current tip is done: on to the next one (or none)
+    private void finish() {
+        {
             Hint finished = Hint.values()[step];
-            if (finished == Hint.MAP) basicsDone = true;
-            // MOVE and SPRINT lead to the next tip; MAP, SHOP and USE end here (the game shows SHOP / USE)
-            step = (finished == Hint.MOVE || finished == Hint.SPRINT) ? step + 1 : -1;
+            boolean toFollow = finished == Hint.MAP && required && withFollow;   // Day 1: map -> follow the arrows
+            if ((finished == Hint.MAP && !toFollow) || finished == Hint.FOLLOW) basicsDone = true;
+            // MOVE -> SPRINT -> MAP (-> FOLLOW) lead on by themselves; the rest end here (the game shows SHOP / USE)
+            boolean next = finished == Hint.MOVE || finished == Hint.SPRINT || toFollow;
+            step = next ? step + 1 : -1;
             gapTimer = GAP;
             shownTime = 0f;
             progress = 0f;

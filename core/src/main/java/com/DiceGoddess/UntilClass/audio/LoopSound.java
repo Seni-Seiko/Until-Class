@@ -16,6 +16,7 @@ public enum LoopSound {
     RAIN(        "audio/sfx/rain_loopable.mp3",      0.3f,   true,   false),  // rainy days, loops quietly under everything
     WIND(        "audio/sfx/wind.mp3",               0.3f,   true,   false),  // windy days (Day 4, and the Day 5 storm)
     ENDING_SUMMARY("audio/sfx/ending_summary.mp3",   0.8f,   false,  true),   // the summary after the last day, once
+    CAR_START(   "audio/sfx/car_start.mp3",          0.8f,   false,  false),  // the jeepney sets off: the ride screen waits for it to end
     END_MUSIC(   "audio/music/end_music.mp3",        0.6f,   true,   true),   // after ENDING_SUMMARY, and on the end screen
 
     // the "DAY N" loading screen before each day: plays once
