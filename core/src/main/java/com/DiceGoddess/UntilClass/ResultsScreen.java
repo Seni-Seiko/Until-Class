@@ -12,6 +12,7 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector3;
@@ -26,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 
 // End of the day, drawn on ui/panel_end_day.png (the book, 1280x720):
-//   left page  = DAY N COMPLETE: arrived (green on time, red late), money spent, stamina left, hit by cars,
+//   left page  = DAY N COMPLETE: arrived (green on time, red late), money spent, hit by cars,
 //                and a message about how the day went
 //   right page = RISK LOG (time, then what happened; scrolls with the mouse wheel when long),
 //                ITEMS THAT HELPED (their icons in inventory slots), and CONTINUE
@@ -159,6 +160,14 @@ public class ResultsScreen {
 
     private boolean summary = false;   // true: the whole game (after the last day), not one day
 
+    // the map where the day ended (usually the school), drawn behind the book; null = plain black
+    private TextureRegion background;
+    private static final float BACKGROUND_DIM = 0.55f;   // dark layer over it, so the book stands out
+
+    public void setBackground(TextureRegion picture) {
+        background = picture;
+    }
+
     // call when the screen opens (one day's results)
     public void show() {
         summary = false;
@@ -235,10 +244,22 @@ public class ResultsScreen {
     // ---- drawing ----
 
     private void draw() {
-        viewport.apply();
         ScreenUtils.clear(0f, 0f, 0f, 1f);
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        if (background != null) {
+            // the whole window (not just the 1280x720 area), then a dark layer over it
+            int w = Gdx.graphics.getBackBufferWidth(), h = Gdx.graphics.getBackBufferHeight();
+            Gdx.gl.glViewport(0, 0, w, h);
+            batch.getProjectionMatrix().setToOrtho2D(0, 0, w, h);
+            batch.begin();
+            batch.draw(background, 0, 0, w, h);
+            batch.setColor(0f, 0f, 0f, BACKGROUND_DIM);
+            batch.draw(pixel, 0, 0, w, h);
+            batch.setColor(Color.WHITE);
+            batch.end();
+        }
+        viewport.apply();
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         batch.draw(panel, 0, 0, SCREEN_W, SCREEN_H);
@@ -282,7 +303,7 @@ public class ResultsScreen {
         }
     }
 
-    // ARRIVED / MONEY SPENT / STAMINA LEFT / HIT BY CARS
+    // ARRIVED / MONEY SPENT / HIT BY CARS
     private void drawStats() {
         if (summary) {
             // every day together
@@ -297,9 +318,7 @@ public class ResultsScreen {
         String arrived = gameState.arrivalTime.isEmpty() ? "-" : gameState.arrivalTime;
         statRow(0, "ARRIVED", arrived, gameState.arrivedLate ? RED : GREEN, false);
         statRow(1, "MONEY SPENT", String.valueOf(gameState.moneySpentToday), TEXT, true);
-        int stamina = gameState.staminaLeftPercent;
-        statRow(2, "STAMINA LEFT", stamina + "%", stamina > 50 ? GREEN : stamina > 25 ? ORANGE : RED, false);
-        statRow(3, "HIT BY CARS", String.valueOf(gameState.carHits), gameState.carHits > 0 ? RED : GREEN, false);
+        statRow(2, "HIT BY CARS", String.valueOf(gameState.carHits), gameState.carHits > 0 ? RED : GREEN, false);
     }
 
     private void statRow(int i, String label, String value, Color valueColor, boolean withCoin) {

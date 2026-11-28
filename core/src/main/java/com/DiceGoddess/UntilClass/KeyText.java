@@ -15,8 +15,8 @@ import java.util.List;
 import java.util.Map;
 
 // Text with keyboard keys in it: write the key in square brackets, e.g. "Press [F] to use it",
-// "[SPACE] / [ENTER] / [CLICK] to continue", "Pick it with [1]-[4]".
-//   - a key with its own picture uses it: ui/key_<name>.png (key_e, key_m, key_v, key_shift...),
+// "[SPACE] / [ENTER] / [CLICK] to continue", "Pick it with [1]-[5]".
+//   - a key with its own picture uses it: ui/key_<name>.png (key_e, key_m, key_u, key_shift...),
 //     [CLICK] uses ui/mouse_left_click.png and [WHEEL] uses ui/mouse_wheel.png
 //   - any other key is drawn as a cream keycap with its name on it (so [F], [1], [ESC] work without art;
 //     add ui/key_f.png etc. later and it is used instead)

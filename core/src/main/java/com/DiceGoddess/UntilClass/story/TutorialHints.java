@@ -32,7 +32,7 @@ public class TutorialHints {
         FOLLOW_AFTER_RIDE("", null, 32f, "Follow the arrows to school"),      // Day 1: just got off the jeepney
         WAYPOINT("Lost? Press", "ui/key_m.png", 32f, "and click a place to set a route"),   // Day 1: last tip, goes by itself
         SHOP("Press", "ui/key_e.png", 32f, "at the store to buy a snack"),
-        USE("", null, 32f, "Pick it with [1]-[4] or [WHEEL], press [F] to use it");   // [x] = key picture (KeyText)
+        USE("", null, 32f, "Pick it with [1]-[5] or [WHEEL], press [F] to use it");   // [x] = key picture (KeyText)
 
         final String before, key, after;
         final float keyHeight;

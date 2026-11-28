@@ -3,9 +3,9 @@
 
 # day4_morning
 bg: bedroom_day3_and_on
-Andrew: The wind's really strong.
+Dani: The wind's really strong.
 Lily: Great. What's next?
-Andrew: Hey! Don't jinx it.
+Dani: Hey! Don't jinx it.
 Radio: Strong winds today. Stay away from trees, weak structures and exposed wires.
 bg: kitchen
 Lily: At least we're back on our usual road today.
@@ -18,7 +18,7 @@ prompt: Get to school. Stay away from trees and wires.
 
 # day4_map_start
 Lily: Same road as Monday. Easy.
-Andrew: Don't jinx it either.
+Dani: Don't jinx it either.
 
 # day4_map_sprint
 Lily: Kuya! Not when things are flying around!
@@ -26,32 +26,32 @@ Lily: Kuya! Not when things are flying around!
 # day4_map_blocked
 Lily: Our road's blocked!
 Lily: Can we move the branch?
-Andrew: No. Look at that wire.
+Dani: No. Look at that wire.
 Lily: ...Lola was right.
 
 # day4_map_branch
 Lily: KUYA! Don't touch it, there's a wire!
-Andrew: Ow... That stung. I should've stayed back.
-Andrew: Another route, then.
+Dani: Ow... That stung. I should've stayed back.
+Dani: Another route, then.
 
 # day4_map_slip
 Lily: Kuya! Careful, it's still wet!
 
 # day4_map_umbrella
 Lily: Kuya, your umbrella keeps flipping inside out!
-Andrew: It's useless in this wind...
+Dani: It's useless in this wind...
 Lily: That's why Mom said raincoat!
-//   branch:      Lily: Our road's blocked! / Lily: Can we move the branch? / Andrew: No. Look at that wire. / Resident: Don't get close! Someone already called the barangay.
-//   after:       Lily: ...Lola was right. / Andrew: Another route, then.
+//   branch:      Lily: Our road's blocked! / Lily: Can we move the branch? / Dani: No. Look at that wire. / Resident: Don't get close! Someone already called the barangay.
+//   after:       Lily: ...Lola was right. / Dani: Another route, then.
 
 # day4_school
 bg: school
 Lily: I thought we'd never get past that road.
-Andrew: That's why we know more than one way.
+Dani: That's why we know more than one way.
 
 # day4_school_late
 bg: school
-Andrew: Late, but in one piece.
+Dani: Late, but in one piece.
 Lily: That branch was NOT our fault.
 
 # day4_evening

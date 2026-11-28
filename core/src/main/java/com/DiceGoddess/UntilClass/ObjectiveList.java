@@ -23,12 +23,16 @@ import java.util.List;
 public final class ObjectiveList {
 
     // ---- look (change these to move/resize it) ----
-    private static final int TEXT_SIZE = 18;          // PixelOperator (16 was a bit small)
-    private static final float LINE_H = 24f;          // one bullet line
-    private static final float HEADER_GAP = 6f;       // extra space under the header
-    private static final float MARK = 7f;             // bullet box size
-    private static final float MARK_GAP = 10f;        // bullet box to text
-    private static final float KEY_H = 20f;           // [M], [E] key pictures in the text
+    private static final int TEXT_SIZE = 24;          // PixelOperator (18 was still too small for playtesters)
+    private static final float LINE_H = 31f;          // one bullet line
+    private static final float HEADER_GAP = 8f;       // extra space under the header
+    private static final float MARK = 9f;             // bullet box size
+    private static final float MARK_GAP = 12f;        // bullet box to text
+    private static final float KEY_H = 26f;           // [M], [E] key pictures in the text
+    // see-through dark band behind the list (so the text doesn't mix with the map), fading out to the right
+    private static final float BACK_ALPHA = 0.45f;    // how dark it is on the left
+    private static final float BACK_PAD = 10f;        // space around the text
+    private static final float BACK_FADE = 90f;       // the fade on the right is this wide
     private static final Color HEADER = Color.valueOf("FFD84A");
     private static final Color CURRENT = Color.valueOf("FFE27A");
     private static final Color OPEN = new Color(1f, 1f, 1f, 0.9f);
@@ -68,6 +72,7 @@ public final class ObjectiveList {
     private final BitmapFont headerFont;
     private final Texture pixel;
     private final TextureRegion pixelRegion;
+    private final Texture fade;   // white, opaque on the left -> clear on the right (tinted black when drawn)
     private final GlyphLayout layout = new GlyphLayout();
 
     public ObjectiveList() {
@@ -91,6 +96,15 @@ public final class ObjectiveList {
         pixel = new Texture(pm);
         pm.dispose();
         pixelRegion = new TextureRegion(pixel);
+
+        Pixmap grad = new Pixmap(64, 1, Pixmap.Format.RGBA8888);
+        for (int i = 0; i < 64; i++) {
+            grad.setColor(1f, 1f, 1f, 1f - i / 63f);
+            grad.drawPixel(i, 0);
+        }
+        fade = new Texture(grad);
+        fade.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);   // smooth fade
+        grad.dispose();
     }
 
     // ---- today's list ----
@@ -221,6 +235,7 @@ public final class ObjectiveList {
     // draws the header and bullets from (x, top) downwards (batch already begun). Returns the y under the list.
     public float draw(SpriteBatch batch, float x, float top, boolean late) {
         if (items.isEmpty()) return top;
+        drawBackground(batch, x, top, late);
         float y = top;
 
         // header: small yellow caps with a thin line under it
@@ -280,9 +295,28 @@ public final class ObjectiveList {
         return y;
     }
 
+    // the dark band: solid under the widest line, then fading out to the right
+    private void drawBackground(SpriteBatch batch, float x, float top, boolean late) {
+        layout.setText(headerFont, header);
+        float widest = Math.max(layout.width, 120f);
+        for (Item item : items) {
+            String text = late && item.lateText != null && item.state == State.OPEN ? item.lateText : item.text;
+            widest = Math.max(widest, MARK + MARK_GAP + KeyText.width(font, text, KEY_H));
+        }
+        float height = headerFont.getCapHeight() + 5f + HEADER_GAP + items.size() * LINE_H;
+        float left = x - BACK_PAD, bottom = top - height - BACK_PAD;
+        float h = height + BACK_PAD * 2f;
+        float solid = widest + BACK_PAD * 2f;
+        batch.setColor(0f, 0f, 0f, BACK_ALPHA);
+        batch.draw(pixel, left, bottom, solid, h);
+        batch.draw(fade, left + solid, bottom, BACK_FADE, h);
+        batch.setColor(Color.WHITE);
+    }
+
     public void dispose() {
         font.dispose();
         headerFont.dispose();
         pixel.dispose();
+        fade.dispose();
     }
 }

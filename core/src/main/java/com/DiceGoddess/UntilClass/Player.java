@@ -31,7 +31,7 @@ public class Player implements Collidable {
     private float maxStamina = 100f;
     private float stamina = 100f;
     private float sprintDrain = 20f;      // per second while sprinting
-    private float walkDrain = 0.8f;       // per second while walking (walking tires you too)
+    private float walkDrain = 0f;         // per second while walking: 0 = walking never costs stamina (only sprinting and floodwater do)
     private float staminaRecovery = 15f;  // per second while standing still (up to full)
     private float walkRecovery = 3f;      // per second while walking, but only up to WALK_FLOOR
     private static final float WALK_FLOOR = 20f;   // walking never takes stamina below this; only sprinting can empty it
@@ -85,7 +85,10 @@ public class Player implements Collidable {
         this.y = y;
         this.speed = speed;
 
-        hitbox = new Hitbox(6, 6, 20, 20);
+        // lower body: 20 wide (centred like before), from the feet (y - 16) up 20, to about the waist.
+        // Was (6, 6, 20, 20), the middle of the sprite: cars only hit once they reached his chest,
+        // and his head went into walls above him.
+        hitbox = new Hitbox(6, -16, 20, 20);
     }
 
     // start of a new day: stand at the spawn point, rested
@@ -329,18 +332,46 @@ public class Player implements Collidable {
             float movementX = moveX * currentSpeed * delta;
             float movementY = moveY * currentSpeed * delta;
 
+            // vehicles are solid too: you can't walk into (or over) one. One you're already touching
+            // (it drove into you) doesn't trap you, so you can always step out of it.
+            markTouchedVehicles();
+
             x += movementX;
 
-            if (isColliding(wall, buildings, solids)) {
+            if (isColliding(wall, buildings, solids) || walksIntoVehicle()) {
                 x -= movementX;
             }
 
             y += movementY;
 
-            if (isColliding(wall, buildings, solids)) {
+            if (isColliding(wall, buildings, solids) || walksIntoVehicle()) {
                 y -= movementY;
             }
         }
+    }
+
+    // ---- vehicles as obstacles (the game fills vehicleBoxes() every frame, before update) ----
+    private final ArrayList<Rectangle> vehicleBoxes = new ArrayList<>();
+    private boolean[] touchedBefore = new boolean[0];
+
+    public ArrayList<Rectangle> vehicleBoxes() {
+        return vehicleBoxes;
+    }
+
+    // which vehicles the body is already overlapping before this step
+    private void markTouchedVehicles() {
+        if (touchedBefore.length < vehicleBoxes.size()) touchedBefore = new boolean[vehicleBoxes.size() * 2];
+        Rectangle body = getBodyBounds();
+        for (int i = 0; i < vehicleBoxes.size(); i++) touchedBefore[i] = body.overlaps(vehicleBoxes.get(i));
+    }
+
+    // this step makes the body overlap a vehicle it wasn't overlapping before
+    private boolean walksIntoVehicle() {
+        Rectangle body = getBodyBounds();
+        for (int i = 0; i < vehicleBoxes.size(); i++) {
+            if (!touchedBefore[i] && body.overlaps(vehicleBoxes.get(i))) return true;
+        }
+        return false;
     }
     private boolean isColliding(TestWall wall, ArrayList<Building> buildings, ArrayList<TestWall> solids) {
         if (CollisionSystem.overlaps(this, wall)) {

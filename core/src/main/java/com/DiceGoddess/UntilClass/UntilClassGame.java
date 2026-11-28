@@ -124,7 +124,6 @@ public class UntilClassGame extends ApplicationAdapter {
     private Animation<TextureRegion> umbWalkFront, umbWalkBack, umbWalkRight, umbWalkLeft;   // umbrella open
     private TextureRegion umbFrontStand, umbBackStand, umbRightStand, umbLeftStand;
     private boolean umbrellaFrame = false;                  // this frame's picture is an umbrella one
-    private Item rainGearPutAway = null;                    // umbrella/raincoat put away when the other went on; comes back when that one comes off
     private static final float UMBRELLA_PAD_SIDE = 24f;     // umbrella pictures reach this far past the normal one (art pixels)...
     private static final float UMBRELLA_PAD_BOTTOM = 6f;    // ...and this far below its feet
     private TextureRegion eatingFrame;                      // ui/eating_1.png, while eating a snack
@@ -143,6 +142,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float MINIMAP_ZOOM_STEP = 0.1f;
 
     private boolean showFullMap = false;
+    private boolean escClosedMap = false;   // this frame's Esc closed the full map (so it doesn't also pause)
     private OrthographicCamera mapCamera;
 
     private float mapWidth;
@@ -152,6 +152,14 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float MAP_MAX_ZOOM = 8.0f;
     private static final float MAP_PAN_SPEED = 1000f;
     private TitleMenu titleMenu;
+    private boolean canResume = false;   // left a game through EXIT TO MAIN MENU: the title shows RESUME GAME first
+    private static final String[] TITLE_ITEMS = {"NEW GAME", "HOW TO PLAY", "OPTIONS", "QUIT GAME"};
+    private static final String[] TITLE_ITEMS_RESUME = {"RESUME GAME", "NEW GAME", "HOW TO PLAY", "OPTIONS", "QUIT GAME"};
+
+    private void setCanResume(boolean resume) {
+        canResume = resume;
+        titleMenu.setItems(resume ? TITLE_ITEMS_RESUME : TITLE_ITEMS);
+    }
     private boolean onTitle = true;
     private AdvisoryScreen advisoryScreen;
     private boolean onAdvisory = false;
@@ -182,9 +190,11 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float DAY1_FOLLOW_DISTANCE = 250f;   // walk this much closer to the store to finish that tip
     private static final String DAY1_STORE = "7/11";  // the Day 1 tutorial store: its map name contains this
     private Texture pauseSnapshot;  // picture of the game, shown behind the pause menu
+    private Texture resultsSnapshot;          // picture of the map when the day's goal was reached, behind the results
+    private boolean takeResultsSnapshot;      // take it this frame, once the map is drawn (before the HUD)
     private BitmapFont clockFont;   // pixel font for the clock beside the minimap
     private BitmapFont staminaFont; // small, for the stamina number inside the bar
-    private BitmapFont objectiveFont;  // fonts/objective.ttf, for "Objective: Get to school..." under the stamina bar
+    private BitmapFont objectiveFont;  // VL Gothic Regular, for "Objective: Get to school..." under the stamina bar
     // ---- objective text (change these to move/resize it) ----
     private static final int OBJECTIVE_FONT_SIZE = 24;
     private static final float OBJECTIVE_X = 24f;          // from the left edge of the screen
@@ -324,7 +334,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float DARK_R = 0.08f, DARK_G = 0.11f, DARK_B = 0.2f;   // colour of the dark-weather layer
     private Texture flashlightGlow;                        // soft circle: see-through middle, dark edge (made in create)
     private final Vector3 flashlightPos = new Vector3();
-    // the hint row under the full map: [left click] Track Waypoint   [V] Go Back to Andrew
+    // the hint row under the full map: [left click] Track Waypoint   [U] Go Back to Dani
     private static final float MAP_HINT_ICON_H = 32f;     // icons are drawn this tall (screen pixels)
     private static final float MAP_HINT_ICON_GAP = 10f;   // icon to its words
     private static final float MAP_HINT_PAIR_GAP = 48f;   // between the two hints
@@ -645,7 +655,7 @@ public class UntilClassGame extends ApplicationAdapter {
         girlIndicator.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         boyIndicator = new Texture("ui/boy_map_indicator.png");
         boyIndicator.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-        pauseMenu = new TitleMenu(new String[]{"RESUME GAME", "NEW GAME", "OPTIONS", "HOW TO PLAY", "EXIT GAME"});
+        pauseMenu = new TitleMenu(new String[]{"RESUME GAME", "OPTIONS", "HOW TO PLAY", "EXIT TO MAIN MENU"});
         optionsPanel = new OptionsPanel(sound);
         endScreen = new EndScreen();
         jeepneyNotice = new JeepneyNotice();
@@ -658,7 +668,8 @@ public class UntilClassGame extends ApplicationAdapter {
         mouseWheelIcon.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         mapExitIcon = new Texture("ui/exit_button.png");      // closes the full map
         mapExitIcon.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-        keyVIcon = new Texture("ui/key_v.png");
+        // ui/key_u.png (until it exists: the old key_v.png, so the game still starts)
+        keyVIcon = new Texture(Gdx.files.internal("ui/key_u.png").exists() ? "ui/key_u.png" : "ui/key_v.png");
         keyVIcon.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         statusIcons = new Texture[]{new Texture("ui/hurt.png"), new Texture("ui/soaked.png"), new Texture("ui/icon_slowed.png"),
             new Texture("ui/limited_vision_icon.png")};
@@ -682,9 +693,10 @@ public class UntilClassGame extends ApplicationAdapter {
         gen.dispose();
 
         // objective font: same white with a black outline, different typeface
-        FreeTypeFontGenerator objectiveGen = new FreeTypeFontGenerator(Gdx.files.internal("fonts/objective.ttf"));
+        FreeTypeFontGenerator objectiveGen = new FreeTypeFontGenerator(Gdx.files.internal("fonts/VL Gothic regular.ttf"));
         p.size = OBJECTIVE_FONT_SIZE;
         objectiveFont = objectiveGen.generateFont(p);
+        objectiveFont.getRegion().getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);   // smooth font
         objectiveGen.dispose();
         objectives = new ObjectiveList();
 
@@ -967,7 +979,13 @@ public class UntilClassGame extends ApplicationAdapter {
             }
             int choice = titleMenu.render(delta);
             if (choice != -1) sound.play(SoundEffect.BUTTON_PRESS);   // any main menu button chosen
+            if (canResume && choice == 0) {          // RESUME GAME: straight back to the map where they left off
+                onTitle = false;
+                return;
+            }
+            if (canResume && choice > 0) choice--;   // the rest are the usual buttons, one lower
             if (choice == 0) {                       // NEW GAME: Day 1 morning cutscene
+                setCanResume(false);
                 onTitle = false;
                 newGame();
             }
@@ -994,6 +1012,7 @@ public class UntilClassGame extends ApplicationAdapter {
             } else if (choice == EndScreen.QUIT_TO_MENU) {
                 onEndScreen = false;
                 onTitle = true;
+                setCanResume(false);   // the game is over: nothing to resume
             } else if (choice > EndScreen.DAY_PICKED) {   // CHOOSE A DAY: play again from that day
                 onEndScreen = false;
                 startChapter(choice - EndScreen.DAY_PICKED);
@@ -1112,24 +1131,25 @@ public class UntilClassGame extends ApplicationAdapter {
                 return;
             }
             int choice = pauseMenu.render(delta);
-            if (choice == 2) {                       // OPTIONS: music and SFX sliders
+            if (choice == 1) {                       // OPTIONS: music and SFX sliders
                 sound.play(SoundEffect.BUTTON_PRESS);
                 optionsPanel.open();
                 showOptions = true;
                 return;
             }
-            if (choice == 3) {                       // HOW TO PLAY: the controls and the goal
+            if (choice == 2) {                       // HOW TO PLAY: the controls and the goal
                 sound.play(SoundEffect.BUTTON_PRESS);
                 howToPlay.open();
                 showHowToPlay = true;
                 return;
             }
             if (choice == 0 || Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) paused = false; // RESUME GAME
-            if (choice == 1) {                       // NEW GAME: start over from the Day 1 morning
+            if (choice == 3) {                       // EXIT TO MAIN MENU: back to the title (RESUME GAME there comes back)
+                sound.play(SoundEffect.BUTTON_PRESS);
                 paused = false;
-                newGame();
+                onTitle = true;
+                setCanResume(true);
             }
-            if (choice == 4) Gdx.app.exit();         // EXIT GAME
             return;
         }
 
@@ -1176,6 +1196,14 @@ public class UntilClassGame extends ApplicationAdapter {
             if (showFullMap) showFullMap = false;
             else openFullMap();
         }
+        // Esc closes the full map too (and that press doesn't also open the pause menu)
+        escClosedMap = false;
+        if (showFullMap && Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+            sound.play(SoundEffect.BUTTON_PRESS);
+            showFullMap = false;
+            mapMouseWasDown = false;
+            escClosedMap = true;
+        }
 
         // clicking the minimap (top right) opens the full map too
         if (!showFullMap && showMinimap && !overlayOpen() && Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
@@ -1212,8 +1240,8 @@ public class UntilClassGame extends ApplicationAdapter {
             float deltaTime = Gdx.graphics.getDeltaTime();
             float panAmount = MAP_PAN_SPEED * mapCamera.zoom * deltaTime;
 
-            // V = jump back to the player
-            if (Gdx.input.isKeyJustPressed(Input.Keys.V)) {
+            // U = jump back to the player
+            if (Gdx.input.isKeyJustPressed(Input.Keys.U)) {
                 mapCamera.position.set(player.getCoreX(), player.getCoreY(), 0);
             }
 
@@ -1306,6 +1334,7 @@ public class UntilClassGame extends ApplicationAdapter {
             float terrain = Math.min(waterZones.speedMultiplierAt(feet), hazards.speedMultiplierAt(feet));
             player.setTerrainSpeedMultiplier(terrain);
             slowedByWater = terrain < 1f;   // any water that slows you (puddles, floods, map water): the SLOWED icon
+            traffic.vehicleBounds(player.vehicleBoxes());   // vehicles are solid: he can't walk into or over them
             player.update(delta, wall, world.getBuildings(), todaySolids);
             lily.update(delta, player.getX(), player.getY());   // follows Andrew's footsteps
             if (player.isSprinting()) talkEvent("sprint");
@@ -1534,6 +1563,9 @@ public class UntilClassGame extends ApplicationAdapter {
 
 
         if (debugMode) {
+            // back to map coordinates: drawWeather() (rainy days) leaves shape on screen coordinates,
+            // which put every debug line off screen from Day 2 on
+            shape.setProjectionMatrix(camera.combined);
             shape.begin(ShapeRenderer.ShapeType.Line);
 
             Gdx.gl.glEnable(GL20.GL_BLEND);
@@ -1560,8 +1592,13 @@ public class UntilClassGame extends ApplicationAdapter {
                 else shape.setColor(1f, 0.6f, 0.1f, 1f);
                 shape.rect(mi.area.x, mi.area.y, mi.area.width, mi.area.height);
             }
+            // feet box (orange, from above): only for water / puddles
             Rectangle feet = player.getFeetBounds();
             shape.rect(feet.x, feet.y, feet.width, feet.height);
+            // body hitbox (magenta): what walls and vehicles really collide with, centred on the sprite
+            Rectangle body = player.getBodyBounds();
+            shape.setColor(Color.MAGENTA);
+            shape.rect(body.x, body.y, body.width, body.height);
 
             shape.end();
 
@@ -1595,18 +1632,23 @@ public class UntilClassGame extends ApplicationAdapter {
             Gdx.graphics.getWidth(),
             Gdx.graphics.getHeight()
         );
+        if (takeResultsSnapshot) {
+            takeResultsSnapshot = false;
+            snapshotForResults();   // just the map (the HUD isn't drawn yet)
+        }
         if (showMinimap && !showFullMap) {
             drawMinimap();
         }
         if (!showFullMap) {
-            // no clock while exploring, or during the Day 1 tutorial (tips + store): it appears when it starts running
-            if (!exploring && !day1ClockHeld()) drawClock();
+            // no clock while exploring. During the Day 1 tutorial (tips + store) it shows but stays stopped at 6:00
+            if (!exploring) drawClock();
             drawObjective();
             if (!overlayOpen()) {
                 drawGoalBanner(delta);
                 jeepneyNotice.draw(batch, delta);   // waits until the school banner is gone
             }
             drawStatuses(delta);
+            drawSchoolArrow(delta);   // now and then: an arrow around Dani pointing to school
             drawFloatTexts(delta);   // "+35 stamina", "Soaked! Speed -25%"... above Andrew
         }
         drawInteractionPrompt();
@@ -1652,7 +1694,7 @@ public class UntilClassGame extends ApplicationAdapter {
         jeepneyScreen.draw();
 
         // Escape opens the pause menu (checked last, so the whole frame is already drawn)
-        if (!shopWasOpen && !jeepWasOpen && Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+        if (!shopWasOpen && !jeepWasOpen && !escClosedMap && Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
             pauseGame();
         }
     }
@@ -1670,6 +1712,87 @@ public class UntilClassGame extends ApplicationAdapter {
         region.flip(false, true);  // screen pictures come out upside down
         pauseMenu.setBackground(region);
         paused = true;
+    }
+
+    // ---- the "this way to school" arrow ----
+    // Every SCHOOL_ARROW_EVERY seconds it shows for SCHOOL_ARROW_SHOW seconds: a yellow arrow circling Dani,
+    // pointing at the school, with "SCHOOL" by it. Only while walking to school and the school is off screen.
+    private static final float SCHOOL_ARROW_EVERY = 20f;     // seconds from one showing to the next
+    private static final float SCHOOL_ARROW_SHOW = 4f;       // seconds it stays up
+    private static final float SCHOOL_ARROW_FIRST = 6f;      // the first one, this long after the walk starts
+    private static final float SCHOOL_ARROW_RADIUS = 95f;    // pixels from Dani's middle
+    private static final float SCHOOL_ARROW_SIZE = 22f;      // length of the arrow head
+    private static final Color SCHOOL_ARROW_COLOR = Color.valueOf("FFD84A");
+    private float schoolArrowTimer = SCHOOL_ARROW_FIRST;     // counts down to the next showing; below 0 = on screen
+    private final Vector3 schoolArrowPoint = new Vector3();
+
+    private void drawSchoolArrow(float delta) {
+        boolean wanted = schoolPositionLoaded && !exploring && !arrivalTriggered && !"home".equals(goalPlace)
+            && !inCutscene && !overlayOpen() && !day1ClockHeld();
+        if (!wanted) {
+            schoolArrowTimer = SCHOOL_ARROW_FIRST;   // starts counting again when the walk (re)starts
+            return;
+        }
+        schoolArrowTimer -= delta;
+        if (schoolArrowTimer < -SCHOOL_ARROW_SHOW) schoolArrowTimer = SCHOOL_ARROW_EVERY - SCHOOL_ARROW_SHOW;
+        if (schoolArrowTimer > 0f) return;
+
+        float w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
+        // school and Dani on the screen (pixels)
+        viewport.project(schoolArrowPoint.set(schoolArrivalArea.x + schoolArrivalArea.width / 2f,
+            schoolArrivalArea.y + schoolArrivalArea.height / 2f, 0f));
+        float sx = schoolArrowPoint.x, sy = schoolArrowPoint.y;
+        if (sx > 0 && sx < w && sy > 0 && sy < h) return;   // the school is on screen: no need
+        viewport.project(schoolArrowPoint.set(player.getCoreX(), player.getCoreY(), 0f));
+        float px = schoolArrowPoint.x, py = schoolArrowPoint.y;
+        float angle = MathUtils.atan2(sy - py, sx - px);
+        float cos = MathUtils.cos(angle), sin = MathUtils.sin(angle);
+
+        // fades in and out, and pulses out a little along its direction
+        float shown = -schoolArrowTimer;
+        float alpha = Math.min(1f, Math.min(shown / 0.3f, (SCHOOL_ARROW_SHOW - shown) / 0.5f));
+        float r = SCHOOL_ARROW_RADIUS + 6f * MathUtils.sin(shown * 6f);
+        float tipX = px + cos * (r + SCHOOL_ARROW_SIZE), tipY = py + sin * (r + SCHOOL_ARROW_SIZE);
+        float baseX = px + cos * r, baseY = py + sin * r;
+        float half = SCHOOL_ARROW_SIZE * 0.7f;
+        float lx = baseX - sin * half, ly = baseY + cos * half;   // the two back corners
+        float rx = baseX + sin * half, ry = baseY - cos * half;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shape.setProjectionMatrix(new com.badlogic.gdx.math.Matrix4().setToOrtho2D(0, 0, w, h));
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        // dark outline: the same triangle a bit bigger behind it
+        float o = 3f;
+        shape.setColor(0f, 0f, 0f, 0.8f * alpha);
+        shape.triangle(tipX + cos * o, tipY + sin * o, lx - cos * o - sin * o, ly - sin * o + cos * o,
+            rx - cos * o + sin * o, ry - sin * o - cos * o);
+        shape.setColor(SCHOOL_ARROW_COLOR.r, SCHOOL_ARROW_COLOR.g, SCHOOL_ARROW_COLOR.b, alpha);
+        shape.triangle(tipX, tipY, lx, ly, rx, ry);
+        shape.end();
+
+        // "SCHOOL" just beyond the arrow
+        batch.getProjectionMatrix().setToOrtho2D(0, 0, w, h);
+        batch.begin();
+        float oldX = objectiveFont.getData().scaleX, oldY = objectiveFont.getData().scaleY;
+        objectiveFont.getData().setScale(oldX * 0.8f, oldY * 0.8f);
+        objectiveFont.setColor(SCHOOL_ARROW_COLOR.r, SCHOOL_ARROW_COLOR.g, SCHOOL_ARROW_COLOR.b, alpha);
+        float lxText = px + cos * (r + SCHOOL_ARROW_SIZE + 34f), lyText = py + sin * (r + SCHOOL_ARROW_SIZE + 34f);
+        objectiveFont.draw(batch, "SCHOOL", lxText - 60f, lyText + objectiveFont.getCapHeight() / 2f, 120f, Align.center, false);
+        objectiveFont.getData().setScale(oldX, oldY);
+        objectiveFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    // a picture of the map as drawn so far this frame, for behind the day's results panel
+    private void snapshotForResults() {
+        if (resultsSnapshot != null) resultsSnapshot.dispose();
+        Pixmap picture = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight());
+        resultsSnapshot = new Texture(picture);
+        picture.dispose();
+        TextureRegion region = new TextureRegion(resultsSnapshot);
+        region.flip(false, true);  // screen pictures come out upside down
+        resultsScreen.setBackground(region);
     }
 
     // draws "DAY 1" and the time (e.g. "6:00 AM") in the top-right, beside the minimap
@@ -1702,7 +1825,7 @@ public class UntilClassGame extends ApplicationAdapter {
         clockFont.draw(batch, timeText, rightX, topY - 28f, 0, Align.right, false);
 
         // the deadline, small, right under the minimap (under the clock if the minimap is hidden), in the
-        // objective font (210 Hayanbunpil): "Class at 7:30 - 25 min left" (yellow when short, red when late).
+        // objective font (VL Gothic Regular): "Class at 7:30 - 25 min left" (yellow when short, red when late).
         // Not when the goal is home (Day 5).
         if (!"home".equals(goalPlace)) {
             String countdown;
@@ -1775,6 +1898,15 @@ public class UntilClassGame extends ApplicationAdapter {
         }
     }
 
+    // Days 1-2: most players never find the Radio, so suggest walking and saving the fare for one
+    // (lines up after the banners already waiting). Not shown once they own a Radio.
+    private void showRadioTip() {
+        if (exploring || day > 2 || gameState.ownsRadio) return;
+        float after = goalBannerTimer > 0f && !jeepneyNotice.isShowing() ? GOAL_BANNER_TIME : 0f;
+        jeepneyNotice.show("TIP: SAVE 60 FOR A RADIO", "WALK, SKIP THE FARE. RADIOS SHOW FLOODS!",
+            "ui/item_radio.png", false, after);
+    }
+
     // Day 1: once the move / run / map tips are done, warn about cars
     private void showCarWarning() {
         jeepneyNotice.show("WATCH OUT FOR CARS", "GETTING HIT SLOWS YOUR WALKING SPEED!",
@@ -1832,6 +1964,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
         if (schoolArrivalArea.contains(player.getCoreX(), player.getCoreY())) {
             arrivalTriggered = true;
+            takeResultsSnapshot = true;   // the school on the map: shown behind "DAY N COMPLETE"
             objectives.finish("school");
             sound.play(SoundEffect.ARRIVED);
             boolean late = timeManager.isLate();
@@ -2164,6 +2297,7 @@ public class UntilClassGame extends ApplicationAdapter {
         if (!day1ClockWaitingForTalk || mapTalk.isTalking()) return;
         day1ClockWaitingForTalk = false;
         showGoalBanner();   // the clock starts now: "SCHOOL STARTS AT 7:30"
+        showRadioTip();     // then: walk and save up for a Radio
         // Day 1 is gentle: the clock simply starts running from 6:00 (no jump ahead), so there is plenty of time.
         // The route times still go to the log, to see how much time is spare.
         float[] minutes = day1Minutes(player.getCoreX(), player.getCoreY());
@@ -2301,21 +2435,13 @@ public class UntilClassGame extends ApplicationAdapter {
         mapCamera.update();
     }
 
-    // Umbrella and Raincoat: only one is on at a time. Turning one on puts the other away (and remembers it);
-    // turning it off again brings the put-away one back. Returns true if the other one came back.
-    private boolean swapRainGear(Item item, String otherName) {
-        Item other = null;
-        for (Item i : gameState.bag) if (i.name.equals(otherName)) other = i;
+    // Umbrella and Raincoat: only one is on at a time. Turning one on takes the other off.
+    // Turning it off again leaves both off (the normal sprite): the other one does NOT come back by itself.
+    private void swapRainGear(Item item, String otherName) {
         item.on = !item.on;
         if (item.on) {
-            rainGearPutAway = other != null && other.on ? other : null;
-            if (rainGearPutAway != null) rainGearPutAway.on = false;
-            return false;
+            for (Item i : gameState.bag) if (i.name.equals(otherName)) i.on = false;
         }
-        boolean back = rainGearPutAway != null && rainGearPutAway == other;
-        if (back) other.on = true;
-        rainGearPutAway = null;
-        return back;
     }
 
     // stamina an item really gives back: its amount, or less if the bar fills up first
@@ -2378,17 +2504,16 @@ public class UntilClassGame extends ApplicationAdapter {
                 inventory.showMessage(item.on ? "Flashlight on" : "Flashlight off", Color.WHITE);
                 break;
             case ItemCatalog.UMBRELLA: {
-                boolean back = swapRainGear(item, ItemCatalog.RAINCOAT);
+                swapRainGear(item, ItemCatalog.RAINCOAT);
                 sound.play(SoundEffect.USED_ITEM);
                 inventory.showMessage(item.on ? (weather.isWindy() ? "Umbrella open... the wind is too strong!" : "Umbrella open")
-                    : (back ? "Umbrella closed, raincoat back on" : "Umbrella closed"), item.on && weather.isWindy() ? ITEM_BAD : Color.WHITE);
+                    : "Umbrella closed", item.on && weather.isWindy() ? ITEM_BAD : Color.WHITE);
                 break;
             }
             case ItemCatalog.RAINCOAT: {
-                boolean back = swapRainGear(item, ItemCatalog.UMBRELLA);
+                swapRainGear(item, ItemCatalog.UMBRELLA);
                 sound.play(SoundEffect.USED_ITEM);
-                inventory.showMessage(item.on ? "Raincoat on"
-                    : (back ? "Raincoat off, umbrella open again" : "Raincoat off"), Color.WHITE);
+                inventory.showMessage(item.on ? "Raincoat on" : "Raincoat off", Color.WHITE);
                 break;
             }
             case ItemCatalog.RADIO:
@@ -2597,6 +2722,7 @@ public class UntilClassGame extends ApplicationAdapter {
             wentHome = true;           // for the end summary: turned back home
             objectives.finish("home");
             arrivalTriggered = true;   // stop walking, same as arriving at school
+            takeResultsSnapshot = true;   // home on the map: shown behind the summary
             recordArrival(false);      // going home safely is never "late"
             // back at the door: "dayN_map_home" pop-up lines first (if written), then the cutscene
             mapTalk.clear();
@@ -2687,6 +2813,7 @@ public class UntilClassGame extends ApplicationAdapter {
         todaySolids.addAll(solids);
         todaySolids.addAll(hazards.getTodayWalls());          // fallen branches can't be walked through
         radioHeard = false;                                   // a new day needs new weather news
+        resultsScreen.setBackground(null);                    // no picture from yesterday behind today's results
         hadRadio = !radioHeard;                               // forces updateGpsGrid() to run
         updateGpsGrid();
         wasInFlood = false;
@@ -2836,6 +2963,7 @@ public class UntilClassGame extends ApplicationAdapter {
                     showGoalBanner();                                  // "SCHOOL STARTS AT 7:30"
                     showJeepneyNotice();                               // Day 4: "NO JEEPNEYS TODAY" right after it
                     showDayWarning();                                  // Day 2-4: the hazard of the day, at the bottom
+                    if (day == 2) showRadioTip();                      // Day 2: walk and save up for a Radio (Day 1: when its clock starts)
                 }
                 break;
             case SCHOOL:                                              // results, then the evening
@@ -3431,7 +3559,7 @@ public class UntilClassGame extends ApplicationAdapter {
         gps.drawIconPicturesAndLabels(batch, clockFont, mapCamera, panelX, panelY, panelWidth, panelHeight, mapHover, 1f, true);
         Gdx.gl.glViewport(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
 
-        // how to use it, under the map: [left click] Track Waypoint   [wheel] Zoom   [V] Go Back to Andrew
+        // how to use it, under the map: [left click] Track Waypoint   [wheel] Zoom   [U] Go Back to Dani
         batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
         batch.begin();
         drawMapHints(screenWidth, panelY / 2f);
@@ -3446,7 +3574,7 @@ public class UntilClassGame extends ApplicationAdapter {
     // one row of icon + words pairs, centred across the screen, its middle at midY
     private void drawMapHints(float screenWidth, float midY) {
         Texture[] icons = {mouseLeftIcon, mouseWheelIcon, keyVIcon};
-        String[] words = {"Track Waypoint", "Zoom", "Go Back to Andrew"};
+        String[] words = {"Track Waypoint", "Zoom", "Go Back to Dani"};
 
         float[] iconW = new float[icons.length];
         float[] wordW = new float[icons.length];
@@ -3642,5 +3770,6 @@ public class UntilClassGame extends ApplicationAdapter {
         girlIndicator.dispose();
         boyIndicator.dispose();
         if (pauseSnapshot != null) pauseSnapshot.dispose();
+        if (resultsSnapshot != null) resultsSnapshot.dispose();
     }
 }

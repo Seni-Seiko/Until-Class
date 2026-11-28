@@ -55,6 +55,11 @@ public class TrafficManager {
     private Vehicle lastHit;
     private static final float WET_ROAD_BRAKING = 0.5f;   // on wet roads cars notice the player this much later
     private float lookAhead = Vehicle.LOOK_AHEAD;          // how far ahead cars check for the player today
+    // some drivers don't stop for you: they honk and keep going (they still stop at a crossing you're on,
+    // so the zebra crossings are the safe place to cross)
+    private static final float RECKLESS_CHANCE = 0.15f;      // dry roads: about 1 vehicle in 7
+    private static final float RECKLESS_CHANCE_WET = 0.25f;  // wet roads: 1 in 4
+    private float recklessChance = RECKLESS_CHANCE;
     private final Rectangle front = new Rectangle();
     private final Rectangle playerBox = new Rectangle();
 
@@ -181,7 +186,9 @@ public class TrafficManager {
     private Vehicle randomVehicle(TrafficLane lane, float distance) {
         VehicleType type = lane.getAllowedTypes().get(MathUtils.random(lane.getAllowedTypes().size() - 1));
         String color = type.getColors()[MathUtils.random(type.getColors().length - 1)];
-        return new Vehicle(type, color, lane, art, distance);
+        Vehicle vehicle = new Vehicle(type, color, lane, art, distance);
+        vehicle.setReckless(MathUtils.random() < recklessChance);
+        return vehicle;
     }
 
     private static float laneLength(float[] points) {
@@ -218,7 +225,8 @@ public class TrafficManager {
                     brakingForPlayer.remove(vehicle);
                 }
 
-                boolean blocked = playerInFront || mustWaitAtCrosswalk(vehicle);
+                // a reckless driver honks (above) but doesn't brake for the player
+                boolean blocked = (playerInFront && !vehicle.isReckless()) || mustWaitAtCrosswalk(vehicle);
                 if (v > 0) {
                     Vehicle ahead = vehicles.get(v - 1);
                     float gap = (ahead.getDistance() - ahead.getLength() / 2f)
@@ -293,9 +301,22 @@ public class TrafficManager {
         return false;
     }
 
+    // every vehicle's box right now, into out (its Rectangles are reused frame to frame), so the player can't walk into them
+    public void vehicleBounds(ArrayList<Rectangle> out) {
+        int n = 0;
+        for (ArrayList<Vehicle> list : vehiclesByLane) {
+            for (Vehicle v : list) {
+                if (n >= out.size()) out.add(new Rectangle());
+                v.bounds(out.get(n++));
+            }
+        }
+        while (out.size() > n) out.remove(out.size() - 1);
+    }
+
     // wet roads (rain): cars brake later, so stepping in front of one is more dangerous
     public void setWetRoads(boolean wet) {
         lookAhead = Vehicle.LOOK_AHEAD * (wet ? WET_ROAD_BRAKING : 1f);
+        recklessChance = wet ? RECKLESS_CHANCE_WET : RECKLESS_CHANCE;   // (for vehicles that come onto the road from now on)
     }
 
     // the vehicle from the last HIT
@@ -327,6 +348,13 @@ public class TrafficManager {
             Rectangle cw = crosswalks.get(c);
             shape.setColor(crosswalkHold[c] > 0f ? Color.GREEN : Color.WHITE);
             shape.rect(cw.x, cw.y, cw.width, cw.height);
+        }
+        // reckless drivers (won't brake for the player): a red box around them
+        shape.setColor(Color.RED);
+        for (ArrayList<Vehicle> list : vehiclesByLane) {
+            for (Vehicle v : list) {
+                if (v.isReckless()) shape.rect(v.getX(), v.getY(), v.getHitbox().getWidth(), v.getHitbox().getHeight());
+            }
         }
     }
 

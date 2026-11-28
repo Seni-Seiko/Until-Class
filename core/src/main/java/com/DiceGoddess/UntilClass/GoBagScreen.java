@@ -18,7 +18,7 @@ import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 
-// "Pack Up Your Bag": the player picks 4 of the items at home before the day starts (the Radio is bought, not at home).
+// "Pack Up Your Bag": the player picks 5 of the items at home before the day starts (the Radio is bought, not at home).
 public class GoBagScreen {
 
     // ---- the items you can pick: every item in ItemCatalog (edit them there) ----
@@ -37,9 +37,9 @@ public class GoBagScreen {
     // ui/gobag_shop_panel.png fills the screen (1280x720): the title, the EQUIPMENT page (left, with the boy and
     // the "EQUIPPED" line) and the ITEMS page (right) are in the picture. Everything below sits on those pages.
 
-    // left page: the 4 bag slots under "EQUIPPED", the 2/4 counter under them
+    // left page: the 5 bag slots under "EQUIPPED", the 2/5 counter under them
     private static final float LEFT_PAGE_MID_X = 398f;
-    private static final float BAG_X = 252f, BAG_Y = 186f;           // bottom-left of the first bag slot
+    private static final float BAG_X = 214f, BAG_Y = 186f;           // bottom-left of the first bag slot (5 slots centred on the page)
     private static final float COUNTER_Y = 152f;                     // top of the counter text
 
     // right page: item grid under "ITEMS", the item info under it, START DAY / BACK at the bottom
@@ -76,7 +76,7 @@ public class GoBagScreen {
     private static final int SMALL_FONT_SIZE = 24;   // big enough that W does not look like U
     private static final int NAME_FONT_SIZE = 32;    // PixelOperator-Bold, item names
     private static final int DESC_FONT_SIZE = 24;    // PixelOperator, item descriptions
-    private static final int TIP_FONT_SIZE = 24;     // 210 Hayanbunpil (objective.ttf), the Day 1 tip under the book
+    private static final int TIP_FONT_SIZE = 24;     // VL Gothic Regular, the Day 1 tip under the book
     // --------------------------------------------------
 
     private GameState gameState;
@@ -89,7 +89,7 @@ public class GoBagScreen {
     private Texture[] icons = new Texture[ITEMS.length];  // same order as ITEMS
     private BitmapFont font, smallFont;
     private BitmapFont nameFont, descFont;   // Pixel Operator (no outline), for the item info
-    private BitmapFont tipFont;              // 210 Hayanbunpil, for the Day 1 tip
+    private BitmapFont tipFont;              // VL Gothic Regular, for the Day 1 tip
     private String lastTip;                  // the tip shown last frame (the tip sound plays when it changes)
     private float stateTime = 0f;
 
@@ -136,7 +136,8 @@ public class GoBagScreen {
         smallFont = makeFont(SMALL_FONT_SIZE, 2);
         nameFont = makePixelFont("fonts/PixelOperator-Bold.ttf", NAME_FONT_SIZE);   // item names
         descFont = makePixelFont("fonts/PixelOperator.ttf", DESC_FONT_SIZE);        // item descriptions
-        tipFont = makeFontFrom("fonts/objective.ttf", TIP_FONT_SIZE, 2);           // 210 Hayanbunpil, the Day 1 tip
+        tipFont = makeFontFrom("fonts/VL Gothic regular.ttf", TIP_FONT_SIZE, 2);           // VL Gothic Regular, the Day 1 tip
+        tipFont.getRegion().getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);   // smooth font
 
         lastMouseX = Gdx.input.getX();
         lastMouseY = Gdx.input.getY();
@@ -430,12 +431,12 @@ public class GoBagScreen {
         tipFont.setColor(1f, 0.85f + 0.15f * pulse, 0.3f + 0.7f * pulse, 1f);   // yellow <-> white
         float oldX = tipFont.getData().scaleX, oldY = tipFont.getData().scaleY;
         tipFont.getData().setScale(oldX * TIP_SCALE, oldY * TIP_SCALE);   // bigger, so it's noticed
-        tipFont.draw(batch, tip, 0, TIP_Y, SCREEN_W, Align.center, false);   // 210 Hayanbunpil, like the objective
+        tipFont.draw(batch, tip, 0, TIP_Y, SCREEN_W, Align.center, false);   // VL Gothic Regular, like the objective
         tipFont.getData().setScale(oldX, oldY);
         tipFont.setColor(Color.WHITE);
     }
 
-    // EQUIPMENT page: the 4 bag slots under "EQUIPPED" and the 2/4 counter under them
+    // EQUIPMENT page: the 5 bag slots under "EQUIPPED" and the 2/5 counter under them
     private void drawLeftSide() {
         for (int i = 0; i < GameState.BAG_SIZE; i++) {
             batch.draw(slot, bagX(i), BAG_Y, slotSize(), slotSize());
@@ -444,7 +445,7 @@ public class GoBagScreen {
             }
         }
 
-        // "BAG 2/4" in Pixel Operator (like the shop); turns red for a moment when the bag is full
+        // "BAG 2/5" in Pixel Operator (like the shop); turns red for a moment when the bag is full
         descFont.setColor(flashTimer > 0 ? red : PAGE_TEXT);
         descFont.draw(batch, "BAG " + gameState.bag.size() + "/" + GameState.BAG_SIZE, LEFT_PAGE_MID_X - 100f, COUNTER_Y,
             200f, Align.center, false);
@@ -532,7 +533,7 @@ public class GoBagScreen {
         batch.begin();
 
         if (messageTimer > 0) {
-            tipFont.setColor(red);   // 210 Hayanbunpil, like the other tips
+            tipFont.setColor(red);   // VL Gothic Regular, like the other tips
             tipFont.draw(batch, message, 0, MESSAGE_Y, SCREEN_W, Align.center, false);
             tipFont.setColor(Color.WHITE);
         }
