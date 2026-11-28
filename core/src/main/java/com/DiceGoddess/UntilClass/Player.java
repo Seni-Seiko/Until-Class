@@ -66,6 +66,7 @@ public class Player implements Collidable {
     private boolean hurt = false;       // hit by a car and not treated yet
     private boolean soaked = false;     // walking in the rain without protection
     private static final float HURT_SPEED = 0.8f;      // hurt: walk at 80% speed
+    private static final float SOAKED_SPEED = 0.8f;    // soaked: walk at 80% speed too (both: 64%)
     private static final float SOAKED_DRAIN = 2f;      // soaked: walking tires you this many times faster
     private float safeTimer = 0f;
     private float knockTimer = 0f;
@@ -182,7 +183,7 @@ public class Player implements Collidable {
         return hurt;
     }
 
-    // soaked (rain without umbrella/raincoat): walking tires you faster
+    // soaked (rain without umbrella/raincoat): slower, and walking tires you faster
     public void setSoaked(boolean soaked) {
         this.soaked = soaked;
     }
@@ -318,6 +319,7 @@ public class Player implements Collidable {
 
             currentSpeed *= terrainSpeedMultiplier;
             if (hurt) currentSpeed *= HURT_SPEED;
+            if (soaked) currentSpeed *= SOAKED_SPEED;   // wet clothes: heavier, slower steps
 
             float movementX = moveX * currentSpeed * delta;
             float movementY = moveY * currentSpeed * delta;

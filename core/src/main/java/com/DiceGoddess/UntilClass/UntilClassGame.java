@@ -205,7 +205,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final String[] STATUS_NAMES = {"HURT", "SOAKED", "SLOWED", "LIMITED VISION"};
     private static final String[] STATUS_HELP = {
         "You walk slower. Use First Aid [F] to heal.",
-        "You get tired faster. Put on a Raincoat [F] or open an Umbrella [F].",
+        "You walk slower and tire faster. Put on a Raincoat [F] or open an Umbrella [F].",
         "Water on the road slows you down. Find a way around it!",
         "It's too dark to see far. Pack a Flashlight and turn it on [F]."
     };
