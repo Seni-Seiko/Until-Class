@@ -16,41 +16,41 @@
 
 # day1_morning
 bg: bedroom
-Andrew: Lily, get up. It's getting late.
+Dani: Lily, get up. It's getting late.
 Lily: Five more minutes...
-Andrew: You said that ten minutes ago.
+Dani: You said that ten minutes ago.
 Lily: ...Then what's another five minutes?
-Andrew: Mom's gonna get mad if we're late again.
+Dani: Mom's gonna get mad if we're late again.
 Lily: Have you seen my notebook?
-Andrew: ...It's under your pillow. Why is it even there?
+Dani: ...It's under your pillow. Why is it even there?
 Lily: ...Oh.
-Andrew: You're welcome.
+Dani: You're welcome.
 Lily: I didn't even say thank you??
 bg: kitchen
 Mother: Good morning, you two. Sit, breakfast is ready.
 Mother: Did you pack your things, Lily?
 Lily: Aye aye, Mom!
-Andrew: Pfft. I wouldn't be so sure.
-Mother: Andrew. Just make sure you both have everything. And your water bottles.
+Dani: Pfft. I wouldn't be so sure.
+Mother: Dani. Just make sure you both have everything. And your water bottles.
 Mother: Check the weather before you leave too. It might rain this week.
 Lily: But it's sunny today?
 Mother: Weather can change fast. It's better to be prepared.
-Andrew: Then bring an umbrella, Lily.
+Dani: Then bring an umbrella, Lily.
 Lily: But I don't want to carry one.
-Andrew: You're impossible.
+Dani: You're impossible.
 Mother: Be careful on the road. And Lily, don't wander off from your brother.
 Lily: Mooom! I'm not a little kid!
-Andrew: Could've fooled me.
+Dani: Could've fooled me.
 prompt: Get to school before 7:30.
 
 # day1_leave
 bg: kitchen
 Mother: Got your School ID? Your water?
-Andrew: Yes, Mom.
+Dani: Yes, Mom.
 Lily: And snack money!
 Mother: Remember, class starts at 7:30. Don't be late!
 Mother: Take the jeepney if you're running late. The stop is just up the road.
-Andrew: Okay. Bye, Mom!
+Dani: Okay. Bye, Mom!
 
 // ---- POP-UP LINES during gameplay (the player keeps walking) ----
 // "# dayN_map_<event>" plays the first time <event> happens that day. Events:
@@ -70,30 +70,30 @@ Andrew: Okay. Bye, Mom!
 
 # day1_map_start
 Lily: Do we really have to take this road?
-Andrew: It's the usual route. The other way takes longer.
+Dani: It's the usual route. The other way takes longer.
 Lily: Boo. You're no fun.
 
 # day1_map_snack
 Lily: Kuya, there's a store right there! Can we get a snack?
-Andrew: ...Fine. Just one.
+Dani: ...Fine. Just one.
 
 
 # day1_map_clock
 Lily: Kuya! Look at the time!
-Andrew: We still have time. But let's not waste it.
-Andrew: Let's take the jeepney. It costs money, but it's faster.
+Dani: We still have time. But let's not waste it.
+Dani: Let's take the jeepney. It costs money, but it's faster.
 
 # day1_map_nofare
-Andrew: ...Wait. We don't have enough money left for the fare.
+Dani: ...Wait. We don't have enough money left for the fare.
 Lily: Oops. Maybe I shouldn't have bought so many snacks...
-Andrew: We'll have to walk. Come on, let's hurry!
+Dani: We'll have to walk. Come on, let's hurry!
 
 # day1_map_sprint
 Lily: Hey! Slow down! Stop running like you're being chased!
 
 # day1_map_store
 Lily: Kuya, can we stop there?
-Andrew: You just ate breakfast.
+Dani: You just ate breakfast.
 Lily: That was breakfast. This is a snack.
 
 # day1_map_honk
@@ -101,30 +101,30 @@ Lily: Kuya! Watch the cars!
 
 # day1_map_hit
 Lily: KUYA! Are you okay?!
-Andrew: ...Ow. I'm fine. Let's just use the sidewalk.
+Dani: ...Ow. I'm fine. Let's just use the sidewalk.
 
 # day1_map_water
 Lily: My shoes are wet!
 
 # day1_map_buy
 Lily: See? That wasn't so hard.
-Andrew: Don't make this a habit.
+Dani: Don't make this a habit.
 
 # day1_map_jeepney
 Lily: We should've taken this earlier!
-Andrew: It costs money, you know.
+Dani: It costs money, you know.
 
 # day1_school
 bg: school
-Andrew: We made it.
+Dani: We made it.
 Lily: See? I told you we wouldn't be late!
-Andrew: We'd be earlier if someone didn't keep doing sidequests.
+Dani: We'd be earlier if someone didn't keep doing sidequests.
 Lily: But are we late? No!
 -> day1_announcement
 
 # day1_school_late
 bg: school
-Andrew: ...We're late.
+Dani: ...We're late.
 Lily: It was only one snack...
 Teacher: Find your seats quickly, please. And try to leave earlier tomorrow.
 -> day1_announcement
@@ -138,17 +138,17 @@ Teacher: Remember, your safety always comes first.
 # day1_evening
 bg: living_room
 Radio: Authorities are monitoring a weather disturbance over the Philippine Sea. Stay updated through official bulletins.
-Andrew: Mom, is that the one you mentioned this morning?
+Dani: Mom, is that the one you mentioned this morning?
 Mother: Yes. We should start preparing in case it gets worse.
 Lily: Does that mean no school?
 Mother: We don't know yet. We wait for official announcements.
-Andrew: We should pack our things tonight, just in case.
+Dani: We should pack our things tonight, just in case.
 Lily: Fine. But I'm not carrying everything.
-Andrew: Nobody asked you to.
+Dani: Nobody asked you to.
 bg: bedroom
 Lily: Kuya... do you think it'll rain tomorrow?
-Andrew: Probably. Mom said we should prepare.
+Dani: Probably. Mom said we should prepare.
 Lily: Then I'll bring my umbrella. But if it doesn't rain, you're carrying it home.
-Andrew: Why me??
+Dani: Why me??
 Lily: Because you told me to bring it.
 Narrator: For now, everything seems normal. But the sky is starting to turn darker.

@@ -62,7 +62,8 @@ public class CutsceneScreen {
     private static final float CHARACTER_Y = BOX_Y + BOX_H - 6f; // feet just on top of the box
     private static final float NOT_TALKING = 0.55f;         // the one not talking is darker
 
-    private static final int FONT_SIZE = 32;        // PixelOperator, the lines
+    private static final int FONT_SIZE = 32;        // PixelOperator, hints and small text
+    private static final int LINE_FONT_SIZE = 30;   // VL Gothic Regular, the dialogue lines in the box
     private static final int NAME_FONT_SIZE = 32;   // PixelOperator-Bold, the name on the nameplate
     private static final int CONTINUE_HINT_LINES = 2;   // the "to continue" hint stays for this many lines
 
@@ -81,7 +82,7 @@ public class CutsceneScreen {
     private static final Color BUTTON_EDGE_COLOR = Color.valueOf("3D2A5A");
     // --------------------------------------------------
 
-    private static final String PLAYER_NAME = "andrew";     // stands on the left; everyone else on the right
+    private static final String PLAYER_NAME = "dani";     // stands on the left; everyone else on the right
     private static final float RADIO_FADE_TIME = 0.8f;   // seconds the radio sound takes to fade once someone else talks
     private static final String[] NO_PICTURE = {"narrator", "radio"};
 
@@ -92,6 +93,7 @@ public class CutsceneScreen {
     private final SpriteBatch batch = new SpriteBatch();
     private final ShapeRenderer shape = new ShapeRenderer();
     private final BitmapFont font;
+    private final BitmapFont lineFont;   // VL Gothic Regular, the dialogue lines
     private final BitmapFont nameFont;
     private final BitmapFont choiceTitleFont;   // 04B_30, "WHAT SHOULD WE DO?"
     private float choiceTimer;                  // seconds since the choice came up
@@ -133,6 +135,7 @@ public class CutsceneScreen {
     public CutsceneScreen(StoryScript script) {
         this.script = script;
         font = makeFont("fonts/PixelOperator.ttf", FONT_SIZE);
+        lineFont = makeFont("fonts/VL Gothic regular.ttf", LINE_FONT_SIZE, Texture.TextureFilter.Linear);   // smooth font: no pixel filter
         nameFont = makeFont("fonts/PixelOperator-Bold.ttf", NAME_FONT_SIZE);
         choiceTitleFont = makeOutlinedFont("fonts/04B_30__.TTF", CHOICE_TITLE_SIZE, 4);
         dialogueBox = new Texture("story/cutscene_dialogue.png");
@@ -302,7 +305,7 @@ public class CutsceneScreen {
             radioOn = false;
         }
         if (who.equals("narrator")) return;
-        voice = who.equals("andrew") ? SoundEffect.ANDREW_TALK
+        voice = who.equals("dani") ? SoundEffect.ANDREW_TALK
             : who.equals("lily") ? SoundEffect.LILY_TALK
             : SoundEffect.OTHER_TALK;
         SoundManager.playUi(voice);
@@ -500,8 +503,8 @@ public class CutsceneScreen {
         String shown = text.substring(0, Math.min(text.length(), (int) typed));
         float width = BOX_W - TEXT_PAD * 2;
         boolean narrator = saying.getSpeaker().equalsIgnoreCase("narrator");
-        font.setColor(narrator ? NARRATOR_TEXT : BOX_TEXT);
-        font.draw(batch, shown, BOX_X + TEXT_PAD, BOX_Y + BOX_H - TEXT_PAD, width,
+        lineFont.setColor(narrator ? NARRATOR_TEXT : BOX_TEXT);
+        lineFont.draw(batch, shown, BOX_X + TEXT_PAD, BOX_Y + BOX_H - TEXT_PAD, width,
             narrator ? Align.center : Align.left, true);
 
         // first lines of the game: how to go on, bottom-right of the box (left of the blinking arrow)
@@ -656,12 +659,17 @@ public class CutsceneScreen {
 
     // a Pixel Operator font, no outline (dark text on the cream box), coloured when drawn
     private BitmapFont makeFont(String path, int size) {
+        return makeFont(path, size, Texture.TextureFilter.Nearest);
+    }
+
+    // same, with this texture filter (Nearest for pixel fonts, Linear for smooth ones like VL Gothic)
+    private BitmapFont makeFont(String path, int size, Texture.TextureFilter filter) {
         FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal(path));
         FreeTypeFontGenerator.FreeTypeFontParameter p = new FreeTypeFontGenerator.FreeTypeFontParameter();
         p.size = size;
         p.color = Color.WHITE;
-        p.minFilter = Texture.TextureFilter.Nearest;
-        p.magFilter = Texture.TextureFilter.Nearest;
+        p.minFilter = filter;
+        p.magFilter = filter;
         BitmapFont f = gen.generateFont(p);
         gen.dispose();
         return f;
@@ -692,6 +700,7 @@ public class CutsceneScreen {
         batch.dispose();
         shape.dispose();
         font.dispose();
+        lineFont.dispose();
         nameFont.dispose();
         choiceTitleFont.dispose();
         dialogueBox.dispose();

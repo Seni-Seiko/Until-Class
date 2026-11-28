@@ -22,6 +22,7 @@ public class SoundManager {
 
     // the two Options sliders (0..1), saved between runs
     private static final String PREFS_NAME = "UntilClass";
+    private static final float DEFAULT_VOLUME = 0.5f;   // both sliders on the very first run
     private final Preferences prefs;
     private float musicVolume;
     private float sfxVolume;
@@ -49,8 +50,9 @@ public class SoundManager {
     public SoundManager() {
         instance = this;
         prefs = Gdx.app.getPreferences(PREFS_NAME);
-        musicVolume = clamp(prefs.getFloat("musicVolume", 1f));
-        sfxVolume = clamp(prefs.getFloat("sfxVolume", 1f));
+        // first run: start at half volume, so new players aren't blasted (they can turn it up in Options)
+        musicVolume = clamp(prefs.getFloat("musicVolume", DEFAULT_VOLUME));
+        sfxVolume = clamp(prefs.getFloat("sfxVolume", DEFAULT_VOLUME));
         for (SoundEffect effect : SoundEffect.values()) {
             String path = findFile(effect.getPath());
             if (path != null) {

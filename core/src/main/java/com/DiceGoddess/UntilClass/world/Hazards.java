@@ -174,6 +174,15 @@ public class Hazards {
         }
     }
 
+    // ---- day-only OBJECT tile layers (e.g. objects_3_5): plain things that are only there on some days ----
+    // A tile layer named "objects_<days>" (objects_3_5 = days 3 and 5, or a "days" layer property) only shows
+    // on its days, and every painted tile is solid (can't be walked through), like a wall. Unlike hazards they
+    // don't hurt, don't trigger "road blocked" lines, aren't "danger" for the Radio, and show on the map.
+    private final ArrayList<TiledMapTileLayer> dayObjectLayers = new ArrayList<>();
+    private final ArrayList<HashSet<Integer>> dayObjectDays = new ArrayList<>();
+    private final ArrayList<Blocker> dayObjectWalls = new ArrayList<>();
+    private final ArrayList<Blocker> todayObjectWalls = new ArrayList<>();
+
     private final ArrayList<TileHazard> tileHazards = new ArrayList<>();
     private final ArrayList<TileHazard> todayTileWater = new ArrayList<>();
     private final ArrayList<Blocker> tileBlockers = new ArrayList<>();
@@ -182,6 +191,17 @@ public class Hazards {
 
     public void findDayLayers(TiledMap map, float scale) {
         for (MapLayer l : map.getLayers()) {
+            if (l instanceof TiledMapTileLayer && l.getName().toLowerCase().startsWith("objects_")) {
+                TiledMapTileLayer tiles = (TiledMapTileLayer) l;
+                tileSize = tiles.getTileWidth() * scale;
+                Object daysProp = l.getProperties().get("days");
+                HashSet<Integer> layerDays = daysProp != null ? days(daysProp, "") : daysFromName(l.getName().toLowerCase());
+                dayObjectLayers.add(tiles);
+                dayObjectDays.add(layerDays);
+                addTileWalls(tiles, layerDays, dayObjectWalls);
+                Gdx.app.log("Hazards", "object layer '" + l.getName() + "' on days " + layerDays + " (solid)");
+                continue;
+            }
             if (!(l instanceof TiledMapTileLayer) || !l.getName().toLowerCase().startsWith("hazard")) continue;
             TiledMapTileLayer tiles = (TiledMapTileLayer) l;
             tileSize = tiles.getTileWidth() * scale;
@@ -215,13 +235,18 @@ public class Hazards {
 
     // every row of painted branch tiles becomes one wall (tiles side by side are joined)
     private void addBranchWalls(TiledMapTileLayer tiles, HashSet<Integer> layerDays) {
+        addTileWalls(tiles, layerDays, tileBlockers);
+    }
+
+    // every row of painted tiles becomes one wall in out (tiles side by side are joined)
+    private void addTileWalls(TiledMapTileLayer tiles, HashSet<Integer> layerDays, ArrayList<Blocker> out) {
         for (int row = 0; row < tiles.getHeight(); row++) {
             int start = -1;
             for (int col = 0; col <= tiles.getWidth(); col++) {
                 boolean painted = col < tiles.getWidth() && tiles.getCell(col, row) != null;
                 if (painted && start < 0) start = col;
                 if (!painted && start >= 0) {
-                    tileBlockers.add(new Blocker(new Rectangle(start * tileSize, row * tileSize, (col - start) * tileSize, tileSize), layerDays));
+                    out.add(new Blocker(new Rectangle(start * tileSize, row * tileSize, (col - start) * tileSize, tileSize), layerDays));
                     start = -1;
                 }
             }
@@ -252,6 +277,16 @@ public class Hazards {
         todayBlockers.clear();
         todayWalls.clear();
         todayTileWater.clear();
+        todayObjectWalls.clear();
+
+        // day-only objects (objects_3_5...): shown and solid only on their days
+        for (int i = 0; i < dayObjectLayers.size(); i++) dayObjectLayers.get(i).setVisible(dayObjectDays.get(i).contains(day));
+        for (Blocker b : dayObjectWalls) {
+            if (b.days.contains(day)) {
+                todayObjectWalls.add(b);
+                todayWalls.add(b.wall);
+            }
+        }
 
         if (useTiles) {
             for (TileHazard t : tileHazards) {
@@ -299,7 +334,9 @@ public class Hazards {
     // today's blockers as shapes (so the GPS goes around them; it does NOT avoid floods on purpose)
     public List<Polygon> getTodayBlockerShapes() {
         ArrayList<Polygon> shapes = new ArrayList<>();
-        for (Blocker b : todayBlockers) {
+        ArrayList<Blocker> all = new ArrayList<>(todayBlockers);
+        all.addAll(todayObjectWalls);   // the GPS goes around today's objects too
+        for (Blocker b : all) {
             Rectangle r = b.area;
             shapes.add(new Polygon(new float[]{r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height}));
         }

@@ -15,9 +15,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// The bag during gameplay: 4 slots in a row at the bottom middle of the screen
+// The bag during gameplay: 5 slots in a row at the bottom middle of the screen
 // (ui/bottom_inventory_not selected.png, and ui/bottom_inventory_selected.png for the picked one, which pops up).
-//   1-4, the mouse wheel or a click  = pick a slot
+//   1-5, the mouse wheel or a click  = pick a slot
 //   F, or the picked slot's number again = use the item in it (Water, Snack, First Aid, Radio, Flashlight)
 // The picked item's name is shown right of the bar, short messages ("+35 stamina") just above it.
 public class InventoryHud {
@@ -71,7 +71,7 @@ public class InventoryHud {
     private float slotW() { return SLOT_SIZE * BAR_SCALE; }
     private float slotH() { return SLOT_SIZE * BAR_SCALE; }
 
-    // the row of 4 slots, centred
+    // the row of 5 slots, centred
     private float barW() { return GameState.BAG_SIZE * slotW() + (GameState.BAG_SIZE - 1) * SLOT_GAP * BAR_SCALE; }
     private float barH() { return slotH(); }
     private float barX(float screenW) { return (screenW - barW()) / 2f; }
@@ -90,7 +90,7 @@ public class InventoryHud {
     // scroll = mouse wheel movement this frame (+ = down)
     public int handleInput(float scroll, float screenW, float screenH) {
         int use = -1;
-        int[] keys = {Input.Keys.NUM_1, Input.Keys.NUM_2, Input.Keys.NUM_3, Input.Keys.NUM_4};
+        int[] keys = {Input.Keys.NUM_1, Input.Keys.NUM_2, Input.Keys.NUM_3, Input.Keys.NUM_4, Input.Keys.NUM_5};
         for (int i = 0; i < keys.length; i++) {
             if (Gdx.input.isKeyJustPressed(keys[i])) {
                 if (selected == i) use = i;   // pressing the picked slot again uses it
@@ -119,7 +119,7 @@ public class InventoryHud {
 
     public void update(float delta) {
         if (messageTimer > 0f) messageTimer -= delta;
-        if (selected != lastSelected) {   // a new slot was picked (wheel, 1-4 or click): bounce and hover sound
+        if (selected != lastSelected) {   // a new slot was picked (wheel, 1-5 or click): bounce and hover sound
             lastSelected = selected;
             SoundManager.playUi(SoundEffect.HOVER);
             popTimer = POP_TIME;

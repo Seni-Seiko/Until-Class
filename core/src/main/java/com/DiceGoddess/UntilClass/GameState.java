@@ -4,7 +4,7 @@ import java.util.ArrayList;
 
 // Things the whole game needs to remember, shared between screens.
 public class GameState {
-    public static final int BAG_SIZE = 4;
+    public static final int BAG_SIZE = 5;
 
     public int day = 1;
     public boolean isFemale = false;

@@ -21,6 +21,7 @@ public class Vehicle implements Collidable {
     private Direction direction;
     private final Vector2 center = new Vector2();
     private boolean stopped = false;
+    private boolean reckless = false;               // doesn't brake for the player (still stops at crossings in use)
 
     // size along and across the road; the hitbox swaps them when driving up/down
     private final float longSide, shortSide;
@@ -44,6 +45,14 @@ public class Vehicle implements Collidable {
         shortSide = (right != null ? right.getHeight() : 32) * scale;
         horizontalHitbox = new Hitbox(0, 0, longSide, shortSide);
         verticalHitbox = new Hitbox(0, 0, shortSide, longSide);
+    }
+
+    public boolean isReckless() {
+        return reckless;
+    }
+
+    public void setReckless(boolean reckless) {
+        this.reckless = reckless;
     }
 
     // moves forward unless blockedAhead; returns false once it has reached the end of the lane

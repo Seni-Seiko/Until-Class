@@ -30,7 +30,7 @@ import java.util.Map;
 // Sari-sari store window. Same look as "Pack Up Your Bag" (GoBagScreen), drawn over the game:
 // left = what is in your bag, right = what the store sells and your money, top right = EXIT.
 // Clicking an item (or Enter on it) buys it: pays and puts it in the bag. EXIT, E or Esc closes it.
-// Bag full? Buying asks which bag item to leave at the store (click it or press 1-4; Esc cancels).
+// Bag full? Buying asks which bag item to leave at the store (click it or press 1-5; Esc cancels).
 // Required items (School ID) can't be left.
 public class ShopScreen {
 
@@ -41,15 +41,15 @@ public class ShopScreen {
     private static final float ARROW_SCALE = 3f;
 
     // ui/shop_panel.png fills the screen (1280x720): the same book as the go-bag, for every store and market stall.
-    // The store's name goes in the title strip at the top, in 210 Hayanbunpil (objective.ttf), cream like the go-bag title.
+    // The store's name goes in the title strip at the top, in VL Gothic Regular, cream like the go-bag title.
     private static final float TITLE_TOP_Y = 632f;                    // top of the store name
     private static final int TITLE_FONT_SIZE = 28;
     private static final Color TITLE_COLOR = Color.valueOf("FFF9D9");
     private static final float BUTTON_DARK = 0.7f;                    // EXIT gets this dark while the mouse is on it
     private static final Color PAGE_TEXT = Color.valueOf("3D2A5A");   // dark purple, like the page headers
 
-    // left page (EQUIPMENT): the 4 bag slots under "EQUIPPED", the 2/4 counter and money under them
-    private static final float BAG_X = 252f, BAG_Y = 186f;           // bottom-left of the first bag slot
+    // left page (EQUIPMENT): the 5 bag slots under "EQUIPPED", the 2/5 counter and money under them
+    private static final float BAG_X = 214f, BAG_Y = 186f;           // bottom-left of the first bag slot (5 slots centred on the page)
     private static final float COUNTER_Y = 152f;                     // top of the counter / money line
 
     // right page (ITEMS): what the store sells, the item info, then the money row at the bottom
@@ -102,8 +102,8 @@ public class ShopScreen {
     private final Map<String, Texture> icons = new HashMap<>();  // icon path -> picture, loaded once
     private final BitmapFont font, smallFont;
     private BitmapFont nameFont, descFont;   // Pixel Operator (no outline), for the item info
-    private BitmapFont titleFont;            // 210 Hayanbunpil, the store name at the top
-    private BitmapFont tipFont;              // 210 Hayanbunpil, the messages ("Bought Water!", "Bag full!...")
+    private BitmapFont titleFont;            // VL Gothic Regular, the store name at the top
+    private BitmapFont tipFont;              // VL Gothic Regular, the messages ("Bought Water!", "Bag full!...")
     private float stateTime = 0f;
 
     private Shop shop;            // the open shop, or null when closed
@@ -161,8 +161,10 @@ public class ShopScreen {
         smallFont = makeFont(SMALL_FONT_SIZE, 2);
         nameFont = makePixelFont("fonts/PixelOperator-Bold.ttf", NAME_FONT_SIZE);   // item names
         descFont = makePixelFont("fonts/PixelOperator.ttf", DESC_FONT_SIZE);        // item descriptions
-        titleFont = makePixelFont("fonts/objective.ttf", TITLE_FONT_SIZE);         // 210 Hayanbunpil, the store name (no outline)
-        tipFont = makeTipFont();                                                    // 210 Hayanbunpil with an outline, the messages
+        titleFont = makePixelFont("fonts/VL Gothic regular.ttf", TITLE_FONT_SIZE);         // VL Gothic Regular, the store name (no outline)
+        tipFont = makeTipFont();                                                    // VL Gothic Regular with an outline, the messages
+        titleFont.getRegion().getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);   // smooth font
+        tipFont.getRegion().getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
     }
 
     private Texture loadTexture(String path) {
@@ -180,9 +182,9 @@ public class ShopScreen {
         return icons.get(path);
     }
 
-    // the tips/messages font: 210 Hayanbunpil (objective.ttf), white with a black outline, coloured when drawn
+    // the tips/messages font: VL Gothic Regular, white with a black outline, coloured when drawn
     private BitmapFont makeTipFont() {
-        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal("fonts/objective.ttf"));
+        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal("fonts/VL Gothic regular.ttf"));
         FreeTypeFontGenerator.FreeTypeFontParameter p = new FreeTypeFontGenerator.FreeTypeFontParameter();
         p.size = 24;
         p.color = Color.WHITE;
@@ -417,9 +419,9 @@ public class ShopScreen {
         boolean right = Gdx.input.isKeyJustPressed(Input.Keys.D) || Gdx.input.isKeyJustPressed(Input.Keys.RIGHT);
         boolean enter = Gdx.input.isKeyJustPressed(Input.Keys.ENTER) || Gdx.input.isKeyJustPressed(Input.Keys.SPACE);
 
-        // picking an item to leave: 1-4 choose the bag slot
+        // picking an item to leave: 1-5 choose the bag slot
         if (swapFor != null) {
-            int[] keys = {Input.Keys.NUM_1, Input.Keys.NUM_2, Input.Keys.NUM_3, Input.Keys.NUM_4};
+            int[] keys = {Input.Keys.NUM_1, Input.Keys.NUM_2, Input.Keys.NUM_3, Input.Keys.NUM_4, Input.Keys.NUM_5};
             for (int k = 0; k < keys.length; k++) {
                 if (Gdx.input.isKeyJustPressed(keys[k])) swapOut(k);
             }
@@ -536,7 +538,7 @@ public class ShopScreen {
         batch.end();
     }
 
-    // EQUIPMENT page: the 4 bag slots (what you are carrying right now), the 2/4 counter and your money
+    // EQUIPMENT page: the 5 bag slots (what you are carrying right now), the 2/5 counter and your money
     private void drawLeftSide() {
         // while choosing what to leave: the items you can leave blink reddish, the one under the mouse is
         // highlighted, the School ID is faded (it can't be left), and the slots get their numbers
@@ -559,7 +561,7 @@ public class ShopScreen {
             }
         }
 
-        // "BAG 2/4" under the slots (the money is at the bottom of the ITEMS page)
+        // "BAG 2/5" under the slots (the money is at the bottom of the ITEMS page)
         float rowLeft = BAG_X, rowRight = bagX(GameState.BAG_SIZE - 1) + slotSize();
         descFont.setColor(PAGE_TEXT);
         descFont.draw(batch, "BAG " + gameState.bag.size() + "/" + GameState.BAG_SIZE, rowLeft, COUNTER_Y,
@@ -725,8 +727,8 @@ public class ShopScreen {
 
         if (swapFor != null) {
             // the question replaces the message while choosing
-            tipFont.setColor(orange);   // 210 Hayanbunpil, like the other tips
-            String question = "Bag full! Leave which item for the " + swapFor.name + "?  [1]-[4]   [ESC] cancel";
+            tipFont.setColor(orange);   // VL Gothic Regular, like the other tips
+            String question = "Bag full! Leave which item for the " + swapFor.name + "?  [1]-[5]   [ESC] cancel";
             KeyText.draw(batch, tipFont, question, (SCREEN_W - KeyText.width(tipFont, question, 26f)) / 2f,
                 MESSAGE_Y - tipFont.getCapHeight() / 2f, 26f);
             tipFont.setColor(Color.WHITE);

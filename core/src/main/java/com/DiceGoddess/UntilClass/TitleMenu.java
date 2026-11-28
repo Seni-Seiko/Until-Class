@@ -109,6 +109,13 @@ public class TitleMenu {
         selected = 0;
     }
 
+    // change the words (e.g. the title with or without RESUME GAME), with the first one selected
+    public void setItems(String[] menuItems) {
+        items = menuItems;
+        selected = 0;
+        lastHovered = -1;
+    }
+
     public void resize(int width, int height) {
         viewport.update(width, height, true);
         // make the rain cover the whole window
