@@ -69,9 +69,8 @@ public class GoBagScreen {
 
     private static final float FLASH_TIME = 0.5f;    // how long the counter flashes red
     private static final float MESSAGE_TIME = 2f;    // how long "Pack your School ID!" stays
-    private static final float DAY1_TIP_Y = 50f;      // Day 1 tip line ("Click the School ID..."), top of the text from the bottom
-    private static final float DAY1_TIP_SCALE = 1.35f; // how much bigger the Day 1 tip is than the other messages
-    private static final float NOTICE_Y = 2f;          // Day 3 flashlight banner: its bottom, from the bottom of the screen
+    private static final float TIP_Y = 702f;          // the tip line ("Click the School ID...", "Pack a Flashlight!"): top of the text, above the book
+    private static final float TIP_SCALE = 1.35f;     // how much bigger the tip is than the other messages
 
     private static final int FONT_SIZE = 36;
     private static final int SMALL_FONT_SIZE = 24;   // big enough that W does not look like U
@@ -91,8 +90,7 @@ public class GoBagScreen {
     private BitmapFont font, smallFont;
     private BitmapFont nameFont, descFont;   // Pixel Operator (no outline), for the item info
     private BitmapFont tipFont;              // 210 Hayanbunpil, for the Day 1 tip
-    private String lastTip;                  // the Day 1 tip shown last frame (the tip sound plays when it changes)
-    private final JeepneyNotice notice = new JeepneyNotice();   // draws the Day 3 flashlight banner
+    private String lastTip;                  // the tip shown last frame (the tip sound plays when it changes)
     private float stateTime = 0f;
 
     // one button: START DAY (a picture). Esc still goes BACK.
@@ -399,34 +397,40 @@ public class GoBagScreen {
         drawGrid();
         drawInfo();
         drawMenu();
-        if (gameState.day == 1) drawDay1Tip();
-        else if (gameState.day == 3 && !gameState.has(ItemCatalog.FLASHLIGHT)) {
-            // Day 3 (dark storm morning): a banner like the school one, under the book, until a flashlight is packed
-            notice.drawBox(batch, "PACK A FLASHLIGHT", "IT'S DARK OUT. YOU'LL NEED IT TO SEE!",
-                "ui/item_flashlight.png", false, (SCREEN_W - JeepneyNotice.BOX_W) / 2f, NOTICE_Y, 1f);
-        }
+        // the tip above the book; a red message ("Pack your School ID!") uses the same spot, so it waits for it
+        String tip = tipForToday();
+        if (tip != null && messageTimer <= 0) showTip(tip);
 
         batch.end();
     }
 
-    // Day 1 only: one line at the bottom telling the player what to do next (under the book)
-    private void drawDay1Tip() {
-        String tip;
-        if (!gameState.has("School ID")) tip = "Click the School ID to pack it. You need it to enter school!";
-        else if (!gameState.has("Water")) tip = "Mom said to bring water. Pack the Water too.";
-        else tip = "Only " + GameState.BAG_SIZE + " slots: pack for the weather. Then press START DAY.";
+    // what the tip line above the book says today, or null for no tip
+    private String tipForToday() {
+        if (gameState.day == 1) {   // Day 1: one step at a time
+            if (!gameState.has("School ID")) return "Click the School ID to pack it. You need it to enter school!";
+            if (!gameState.has("Water")) return "Mom said to bring water. Pack the Water too.";
+            return "Only " + GameState.BAG_SIZE + " slots: pack for the weather. Then press START DAY.";
+        }
+        if (gameState.day == 3 && !gameState.has(ItemCatalog.FLASHLIGHT)) {   // dark storm morning
+            return "It's dark out. Pack a Flashlight!";
+        }
+        return null;
+    }
+
+    // draws the tip (the tip sound plays when a new one appears)
+    private void showTip(String tip) {
         if (!tip.equals(lastTip)) SoundManager.playUi(SoundEffect.TIP);   // a new tip came up
         lastTip = tip;
         drawTip(tip);
     }
 
-    // one pulsing tip line at the bottom, under the book
+    // one pulsing tip line above the book
     private void drawTip(String tip) {
         float pulse = 0.5f + 0.5f * (float) Math.sin(stateTime * 4f);
         tipFont.setColor(1f, 0.85f + 0.15f * pulse, 0.3f + 0.7f * pulse, 1f);   // yellow <-> white
         float oldX = tipFont.getData().scaleX, oldY = tipFont.getData().scaleY;
-        tipFont.getData().setScale(oldX * DAY1_TIP_SCALE, oldY * DAY1_TIP_SCALE);   // bigger, so it's noticed
-        tipFont.draw(batch, tip, 0, DAY1_TIP_Y, SCREEN_W, Align.center, false);   // 210 Hayanbunpil, like the objective
+        tipFont.getData().setScale(oldX * TIP_SCALE, oldY * TIP_SCALE);   // bigger, so it's noticed
+        tipFont.draw(batch, tip, 0, TIP_Y, SCREEN_W, Align.center, false);   // 210 Hayanbunpil, like the objective
         tipFont.getData().setScale(oldX, oldY);
         tipFont.setColor(Color.WHITE);
     }
@@ -568,6 +572,5 @@ public class GoBagScreen {
         nameFont.dispose();
         descFont.dispose();
         tipFont.dispose();
-        notice.dispose();
     }
 }

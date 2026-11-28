@@ -204,6 +204,10 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float STATUS_EXPLAIN_TIME = 5f;   // the explanation beside a new icon stays this long...
     private static final float STATUS_FADE = 0.6f;         // ...and fades out over the last part
     private static final String[] STATUS_NAMES = {"HURT", "SOAKED", "SLOWED", "LIMITED VISION"};
+    // how Andrew looks while hurt (so it is easy to see, not only the icon)
+    private static final float HURT_PULSE_RED = 0.45f;   // how red the hurt pulse gets
+    private static final float HURT_PULSE_SPEED = 4f;
+    private float hurtPulseTime = 0f;
     private static final String[] STATUS_HELP = {
         "You walk slower. Use First Aid [F] to heal.",
         "You walk slower and tire faster. Put on a Raincoat [F] or open an Umbrella [F].",
@@ -272,8 +276,9 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float SLIP_CHANCE = 0.25f;        // chance per second of sprinting on a wet road to slip
     private static final float FLOOD_STAMINA_DRAIN = 6f;   // stamina lost per second while wading in floodwater
     private static final float MINIMAP_SIZE = 230f, MINIMAP_MARGIN = 24f;   // the minimap, top right (screen pixels)
-    private static final float MINIMAP_FRAME = 5f;          // dark purple frame round it (plus a thin cream line inside)
-    private static final Color MINIMAP_FRAME_DARK = Color.valueOf("3D2A5A"), MINIMAP_FRAME_LIGHT = Color.valueOf("F3EBD3");
+    private static final float MINIMAP_FRAME = 5f;          // yellow frame round it (plus a thin darker gold line inside)
+    // the game's yellow: the START DAY / CONTINUE buttons (F7B25E), and a darker gold from the art for the inner line
+    private static final Color MINIMAP_FRAME_DARK = Color.valueOf("F7B25E"), MINIMAP_FRAME_LIGHT = Color.valueOf("DAA45E");
     // the deadline: banner when a day's walk begins, and the countdown under the clock
     private static final float GOAL_BANNER_TIME = 4.5f;    // seconds the "SCHOOL STARTS AT 7:30" banner stays
     private static final float GOAL_BANNER_FRAME_TIME = 0.2f;   // ui/time_reminderN.png frames, if there are several
@@ -1440,7 +1445,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
         boolean moving = (dx != 0 || dy != 0);
         if (moving) {
-            stateTime += delta;
+            stateTime += delta * player.getStatusSpeed();   // hurt / soaked: the legs move slower too (heavy steps)
             facingX = dx;
             facingY = dy;
         }
@@ -1495,6 +1500,7 @@ public class UntilClassGame extends ApplicationAdapter {
             float left = player.getCoreX() - s / 2f;
             batch.draw(slip, slipFlip ? left + s : left, player.getY() - 16, slipFlip ? -s : s, s);
         } else if (!blinkHidden && !andrewInside) {
+            batch.setColor(statusTint());   // hurt: a slow red pulse
             if (eatTimer > 0f) {
                 // eating a snack: the eating picture until it is done (same size and place as the normal one)
                 batch.draw(eatingFrame, player.getX() - 16, player.getY() - 16, 64, 64);
@@ -1507,6 +1513,7 @@ public class UntilClassGame extends ApplicationAdapter {
             } else {
                 batch.draw(frame, player.getX() - 16 + (flip ? 64 : 0), player.getY() - 16, flip ? -64 : 64, 64);
             }
+            batch.setColor(Color.WHITE);
         }
         if (!lilyBehind && !lilyInside) lily.draw(batch);
         if (playerInWater) {
@@ -1600,6 +1607,7 @@ public class UntilClassGame extends ApplicationAdapter {
                 jeepneyNotice.draw(batch, delta);   // waits until the school banner is gone
             }
             drawStatuses(delta);
+            drawFloatTexts(delta);   // "+35 stamina", "Soaked! Speed -25%"... above Andrew
         }
         drawInteractionPrompt();
         drawDialogueOverlay();
@@ -1613,12 +1621,13 @@ public class UntilClassGame extends ApplicationAdapter {
         drawMoney();   // always next to the stamina bar, like the bar itself
         if (!showFullMap && !overlayOpen()) {
             // pop-up lines first (their band along the bottom), then the inventory on top of the band
-            mapTalk.draw(batch, shape, objectiveFont, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+            if (!bannerUp()) mapTalk.draw(batch, shape, objectiveFont, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());   // (not under a banner)
             inventory.update(delta);
             inventory.draw(batch, objectiveFont, gameState.bag, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         }
 
         // tutorial hint and pop-up lines (they keep running while you walk; hidden behind the map/shop)
+        mapTalk.setHeld(bannerUp());   // banners first, then the pop-up lines (they never overlap)
         if (!showFullMap && !overlayOpen()) mapTalk.update(delta);   // paused while hidden, so no line is missed
         updateGoingHome(delta);
         if (day1Step != Day1Step.OFF) updateDay1(day1Bought);
@@ -1629,7 +1638,7 @@ public class UntilClassGame extends ApplicationAdapter {
             if (!showFullMap) tutorial.showMap();
         }
         day1Bought = false;
-        tutorial.update(delta, player, showFullMap, overlayOpen(), itemUsedThisFrame);
+        tutorial.update(delta, player, showFullMap, overlayOpen(), itemUsedThisFrame, mapTalk.isTalking() || bannerUp());   // tips wait for banners and dialogue
         itemUsedThisFrame = false;
         if (!showFullMap && !overlayOpen()) {
             float sw = Gdx.graphics.getWidth(), sh = Gdx.graphics.getHeight();
@@ -1721,6 +1730,12 @@ public class UntilClassGame extends ApplicationAdapter {
     private String classTimeText() {
         int h = CLASS_START / 60 % 12 == 0 ? 12 : CLASS_START / 60 % 12;
         return h + ":" + String.format("%02d", CLASS_START % 60);
+    }
+
+    // a banner is on screen or lined up: "SCHOOL STARTS AT 7:30", "SOME ROADS ARE BLOCKED", "NO JEEPNEYS TODAY"...
+    // Pop-up lines and tips wait for it, so nothing overlaps. (No banner pictures = the school one never shows.)
+    private boolean bannerUp() {
+        return (goalBannerTimer > 0f && !goalBannerFrames.isEmpty()) || jeepneyNotice.isShowing();
     }
 
     // the big "SCHOOL STARTS AT 7:30" banner in the middle of the screen, when a day's walk begins
@@ -2315,6 +2330,7 @@ public class UntilClassGame extends ApplicationAdapter {
             return;
         }
         Item item = gameState.bag.get(slot);
+        objectives.event(ObjectiveList.useEvent(item.name));   // ticks off "Put on your Raincoat [F]" etc.
         // stamina actually missing, so the pop-up shows what you really get back
         float missing = player.getMaxStamina() - player.getStamina();
         // at full stamina Water and Snack stay in the bag (like First Aid when not hurt),
@@ -2330,7 +2346,7 @@ public class UntilClassGame extends ApplicationAdapter {
                 gameState.bag.remove(slot);
                 gameState.itemsHelped.add(item.name);
                 sound.play(SoundEffect.USED_ITEM);
-                inventory.showMessage("+" + gained(missing, WATER_STAMINA) + " stamina", ITEM_GOOD);
+                floatText("+" + gained(missing, WATER_STAMINA) + " stamina", ITEM_GOOD);
                 break;
             case ItemCatalog.SNACK:
                 if (fullStamina) {
@@ -2343,7 +2359,8 @@ public class UntilClassGame extends ApplicationAdapter {
                 gameState.bag.remove(slot);
                 gameState.itemsHelped.add(item.name);
                 sound.play(SoundEffect.USED_ITEM);
-                inventory.showMessage("Eating... +" + gained(missing, SNACK_STAMINA) + " stamina", ITEM_GOOD);
+                inventory.showMessage("Eating...", ITEM_GOOD);   // (the "+60 stamina" floats above Andrew)
+                floatText("+" + gained(missing, SNACK_STAMINA) + " stamina", ITEM_GOOD);
                 break;
             case ItemCatalog.FIRST_AID:
                 if (!player.isHurt()) {
@@ -2354,7 +2371,6 @@ public class UntilClassGame extends ApplicationAdapter {
                 gameState.bag.remove(slot);
                 gameState.itemsHelped.add(item.name);
                 sound.play(SoundEffect.USED_ITEM);
-                inventory.showMessage("Treated! Walking normally again.", ITEM_GOOD);
                 break;
             case ItemCatalog.FLASHLIGHT:
                 item.on = !item.on;
@@ -2364,14 +2380,14 @@ public class UntilClassGame extends ApplicationAdapter {
             case ItemCatalog.UMBRELLA: {
                 boolean back = swapRainGear(item, ItemCatalog.RAINCOAT);
                 sound.play(SoundEffect.USED_ITEM);
-                inventory.showMessage(item.on ? (weather.isWindy() ? "Umbrella open... the wind is too strong!" : "Umbrella open: you stay dry")
+                inventory.showMessage(item.on ? (weather.isWindy() ? "Umbrella open... the wind is too strong!" : "Umbrella open")
                     : (back ? "Umbrella closed, raincoat back on" : "Umbrella closed"), item.on && weather.isWindy() ? ITEM_BAD : Color.WHITE);
                 break;
             }
             case ItemCatalog.RAINCOAT: {
                 boolean back = swapRainGear(item, ItemCatalog.UMBRELLA);
                 sound.play(SoundEffect.USED_ITEM);
-                inventory.showMessage(item.on ? "Raincoat on: you stay dry"
+                inventory.showMessage(item.on ? "Raincoat on"
                     : (back ? "Raincoat off, umbrella open again" : "Raincoat off"), Color.WHITE);
                 break;
             }
@@ -2448,7 +2464,7 @@ public class UntilClassGame extends ApplicationAdapter {
             player.setHurt(true);
             sound.play(SoundEffect.HIT_BY_CAR);
             shakeTimer = SHAKE_TIME * 0.5f;
-            inventory.showMessage("Hurt by the branch! Use First Aid.", ITEM_BAD);
+            inventory.showMessage("That wire stung! Use First Aid to heal.", ITEM_BAD);
             gameState.addRisk(clockText(), "Touched the fallen branch and wire");
             talkEvent("branch");
         }
@@ -2551,7 +2567,7 @@ public class UntilClassGame extends ApplicationAdapter {
         }
         gameState.carHits++;
         player.setHurt(true);   // walks slower until First Aid
-        inventory.showMessage("Hurt! You walk slower. Use First Aid.", ITEM_BAD);
+        inventory.showMessage("Use First Aid to heal.", ITEM_BAD);   // ("Hurt! Speed -30%" floats above Andrew)
         gameState.addRisk(clockText(), "Hit by a car");
         // TODO (items step): Hurt status
     }
@@ -2698,6 +2714,7 @@ public class UntilClassGame extends ApplicationAdapter {
         remindersShown.clear();
         day1Step = Day1Step.OFF;   // the guided tutorial starts again only on Day 1 (when gameplay begins)
         day1ClockWaitingForTalk = false;
+        resetFloatTexts();   // no "Dry again!" etc. just because a new day started
         tutorial.stop();
         reminderTimer = 0f;
         goalPlace = null;
@@ -2985,6 +3002,139 @@ public class UntilClassGame extends ApplicationAdapter {
         com.badlogic.gdx.graphics.g2d.GlyphLayout amountLayout = new com.badlogic.gdx.graphics.g2d.GlyphLayout(objectiveFont, amount);
         objectiveFont.draw(batch, amount, x + size + MONEY_TEXT_GAP, textY);
         batch.end();
+    }
+
+    // ---- floating text above Andrew: "+35 stamina", "Soaked! Speed -25%", "Dry again! Speed +25%" ----
+    private static final float FLOAT_TIME = 1.8f;       // seconds each one stays (rising and fading)
+    private static final float FLOAT_RISE = 46f;        // pixels it rises
+    private static final float FLOAT_ABOVE = 96f;       // starts this far above Andrew's feet (world units)
+    private static final float FLOAT_STACK = 26f;       // two at once: the newer one sits this much higher
+    private static final Color SOAKED_TEXT = new Color(0.55f, 0.8f, 1f, 1f);
+    private static final float FLOAT_ICON = 34f;        // status icon beside the text (screen pixels)
+    private static final class FloatText {
+        final String text;
+        final Color color;
+        final Texture icon;      // HURT / SOAKED icon in front of the text, or null
+        final boolean crossed;   // the status ended: icon greyed out with a line through it
+        float age = 0f;
+        FloatText(String text, Color color, Texture icon, boolean crossed) {
+            this.text = text;
+            this.color = new Color(color);
+            this.icon = icon;
+            this.crossed = crossed;
+        }
+    }
+    private final ArrayList<FloatText> floatTexts = new ArrayList<>();
+    private boolean statusWatchReady = false;      // false: the next frame only remembers the statuses (new day)
+    private boolean wasHurtShown, wasSoakedShown;
+
+    // 1x1 white picture for lines (made the first time it is needed)
+    private Texture whitePixelTex;
+    private Texture whitePixel() {
+        if (whitePixelTex == null) {
+            com.badlogic.gdx.graphics.Pixmap p = new com.badlogic.gdx.graphics.Pixmap(1, 1, com.badlogic.gdx.graphics.Pixmap.Format.RGBA8888);
+            p.setColor(Color.WHITE);
+            p.fill();
+            whitePixelTex = new Texture(p);
+            p.dispose();
+        }
+        return whitePixelTex;
+    }
+
+    private void floatText(String text, Color color) {
+        floatTexts.add(new FloatText(text, color, null, false));
+    }
+
+    // the status icon (statusIcons: 0 = HURT, 1 = SOAKED) and the speed change beside it
+    private void floatStatus(int status, boolean ended, String text, Color color) {
+        floatTexts.add(new FloatText(text, color, statusIcons[status], ended));
+    }
+
+    private static String percent(float speedPart) {
+        return Math.round((1f - speedPart) * 100f) + "%";
+    }
+
+    // hurt / soaked started or ended (any reason: rain, raincoat, umbrella, First Aid, cars, the branch):
+    // say so above Andrew, with what it does to his walking speed
+    private void watchStatusChanges() {
+        boolean hurt = player.isHurt(), soaked = player.isSoaked();
+        if (statusWatchReady && !exploring) {
+            if (soaked && !wasSoakedShown) floatStatus(1, false, "Speed -" + percent(Player.SOAKED_SPEED), SOAKED_TEXT);
+            if (!soaked && wasSoakedShown) floatStatus(1, true, "Speed +" + percent(Player.SOAKED_SPEED), ITEM_GOOD);
+            if (hurt && !wasHurtShown) floatStatus(0, false, "Speed -" + percent(Player.HURT_SPEED), ITEM_BAD);
+            if (!hurt && wasHurtShown) floatStatus(0, true, "Speed +" + percent(Player.HURT_SPEED), ITEM_GOOD);
+        }
+        statusWatchReady = true;
+        wasHurtShown = hurt;
+        wasSoakedShown = soaked;
+    }
+
+    // a new day: no old texts; the day starts as "not soaked, not hurt", so starting soaked in the rain
+    // says "Soaked!" (why he is blue), and nothing says "Dry again!" just because the day changed
+    private void resetFloatTexts() {
+        floatTexts.clear();
+        statusWatchReady = true;
+        wasHurtShown = false;
+        wasSoakedShown = false;
+    }
+
+    private void drawFloatTexts(float delta) {
+        watchStatusChanges();
+        if (floatTexts.isEmpty()) return;
+        // Andrew's head on the screen
+        Vector3 head = new Vector3(player.getCoreX(), player.getY() + FLOAT_ABOVE, 0f);
+        viewport.project(head);
+        float sw = Gdx.graphics.getWidth(), sh = Gdx.graphics.getHeight();
+        batch.getProjectionMatrix().setToOrtho2D(0, 0, sw, sh);
+        batch.begin();
+        float oldX = objectiveFont.getData().scaleX, oldY = objectiveFont.getData().scaleY;
+        for (int i = floatTexts.size() - 1; i >= 0; i--) {
+            FloatText f = floatTexts.get(i);
+            f.age += delta;
+            if (f.age >= FLOAT_TIME) {
+                floatTexts.remove(i);
+                continue;
+            }
+            float t = f.age / FLOAT_TIME;                                   // 0 -> 1
+            float pop = 1f + 0.35f * Math.max(0f, 1f - f.age / 0.2f);      // pops in a bit bigger
+            float alpha = t < 0.65f ? 1f : 1f - (t - 0.65f) / 0.35f;        // fades out at the end
+            int stack = floatTexts.size() - 1 - i;                          // newer ones higher
+            objectiveFont.getData().setScale(oldX * pop, oldY * pop);
+            float y = head.y + t * FLOAT_RISE + stack * FLOAT_STACK;   // top of the text
+            hintLayout.setText(objectiveFont, f.text);
+            float icon = f.icon == null ? 0f : FLOAT_ICON * pop;
+            float gap = f.icon == null ? 0f : 8f;
+            float left = head.x - (icon + gap + hintLayout.width) / 2f;   // icon + text, centred together
+            if (f.icon != null) {
+                float iy = y - objectiveFont.getCapHeight() / 2f - icon / 2f;
+                float shade = f.crossed ? 0.55f : 1f;                    // ended: greyed out...
+                batch.setColor(shade, shade, shade, alpha * (f.crossed ? 0.8f : 1f));
+                batch.draw(f.icon, left, iy, icon, icon);
+                if (f.crossed) {                                         // ...with a line through it
+                    batch.setColor(ITEM_BAD.r, ITEM_BAD.g, ITEM_BAD.b, alpha);
+                    batch.draw(whitePixel(), left, iy + icon / 2f - 2f, icon, 4f);
+                }
+                batch.setColor(Color.WHITE);
+            }
+            objectiveFont.setColor(f.color.r, f.color.g, f.color.b, alpha);
+            objectiveFont.draw(batch, f.text, left + icon + gap, y);
+        }
+        objectiveFont.getData().setScale(oldX, oldY);
+        objectiveFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    // Andrew's colour: hurt = a slow red pulse (soaked has no tint: the icon and slower steps show it)
+    private final Color statusTintColor = new Color();
+    private Color statusTint() {
+        statusTintColor.set(Color.WHITE);
+        if (player.isHurt()) {
+            float pulse = 0.5f + 0.5f * (float) Math.sin(hurtPulseTime * HURT_PULSE_SPEED);   // 0..1
+            statusTintColor.g *= 1f - HURT_PULSE_RED * pulse;
+            statusTintColor.b *= 1f - HURT_PULSE_RED * pulse;
+        }
+        hurtPulseTime += Gdx.graphics.getDeltaTime();
+        return statusTintColor;
     }
 
     // status icons on the left, one under the other, under the objective (and its reminder line):
@@ -3417,7 +3567,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
         shape.setProjectionMatrix(screenCamera.combined);
 
-        // frame: thick dark purple outside, a thin cream line against the map (the game's UI colours)
+        // frame: thick yellow outside (the button yellow), a thin darker gold line against the map
         float f = MINIMAP_FRAME;
         shape.begin(ShapeRenderer.ShapeType.Filled);
         shape.setColor(MINIMAP_FRAME_DARK);
@@ -3469,6 +3619,7 @@ public class UntilClassGame extends ApplicationAdapter {
         clockFont.dispose();
         objectiveFont.dispose();
         objectives.dispose();
+        if (whitePixelTex != null) whitePixelTex.dispose();
         staminaFont.dispose();
         shopScreen.dispose();
         eKeyTex.dispose();

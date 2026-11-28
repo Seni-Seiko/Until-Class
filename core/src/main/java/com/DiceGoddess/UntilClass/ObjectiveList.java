@@ -117,23 +117,31 @@ public final class ObjectiveList {
             case 2:
                 task("pack", "Pack your Go-Bag").state = State.DONE;   // done on the go-bag screen before this
                 task("buy", "Buy supplies at the market (optional)", "buy").optional = true;   // never the current task
+                useTip("gear", "Put on your Raincoat or Umbrella [F]", ItemCatalog.RAINCOAT, ItemCatalog.UMBRELLA);
+                useTip("tired", "Tired? Drink Water or eat a Snack [F]", ItemCatalog.WATER, ItemCatalog.SNACK);
                 avoid("puddles", "Stay out of puddles", "water");
                 avoid("run", "Don't run on wet roads", "slip");
                 schoolTask(school, late);
                 break;
             case 3:
                 task("map", "Check the map [M]", "map");
+                useTip("gear", "Put on your Raincoat or Umbrella [F]", ItemCatalog.RAINCOAT, ItemCatalog.UMBRELLA);
+                useTip("tired", "Tired? Drink Water or eat a Snack [F]", ItemCatalog.WATER, ItemCatalog.SNACK);
                 avoid("flood", "Stay out of floodwater", "flood");
                 avoid("run", "Don't run on wet roads", "slip");
                 schoolTask(school, late);
                 break;
             case 4:
+                useTip("gear", "Put on your Raincoat [F]", ItemCatalog.RAINCOAT);
+                useTip("tired", "Tired? Drink Water or eat a Snack [F]", ItemCatalog.WATER, ItemCatalog.SNACK);
                 avoid("wires", "Keep away from trees and wires", "branch");
                 avoid("umbrella", "No umbrella in the wind", "umbrella");
                 schoolTask(school, late);
                 break;
             case 5:
                 task("check", "Check the road", "blocked", "flood", "branch");
+                useTip("light", "Turn on your Flashlight [F]", ItemCatalog.FLASHLIGHT);
+                useTip("gear", "Put on your Raincoat [F]", ItemCatalog.RAINCOAT);
                 avoid("flood", "Stay out of floodwater", "flood");
                 avoid("wires", "Keep away from wires", "branch");
                 task("home", "Turn back home if it's dangerous", "home");
@@ -154,6 +162,19 @@ public final class ObjectiveList {
         Item item = new Item(id, Kind.TASK, text, null, doneOn, NONE);
         items.add(item);
         return item;
+    }
+
+    // an optional "use this item" hint (so new players learn the bag items can be used): ticked off when
+    // one of these items is used ([F]); never the current task, so it doesn't block anything
+    private void useTip(String id, String text, String... itemNames) {
+        String[] events = new String[itemNames.length];
+        for (int i = 0; i < itemNames.length; i++) events[i] = useEvent(itemNames[i]);
+        task(id, text, events).optional = true;
+    }
+
+    // the event the game sends when an item is used: "use_Raincoat", "use_Water"...
+    public static String useEvent(String itemName) {
+        return "use_" + itemName;
     }
 
     private void avoid(String id, String text, String... failOn) {

@@ -147,8 +147,8 @@ public class JeepneyNotice {
     }
 
     // one banner at (x, y) = its bottom-left, in whatever the batch is already set up for (batch must be begun).
-    // Used by draw() and by screens that keep a banner up (the go-bag's flashlight reminder).
-    public void drawBox(SpriteBatch batch, String title, String sub, String iconPath, boolean crossed,
+    // Used by draw().
+    private void drawBox(SpriteBatch batch, String title, String sub, String iconPath, boolean crossed,
                         float x, float y, float alpha) {
         // frame: dark outline, purple band with a lighter inner line, dark line, cream inside
         rect(batch, OUTLINE, alpha, x, y, BOX_W, BOX_H);

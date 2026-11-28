@@ -30,6 +30,7 @@ public class TutorialHints {
         JEEP("Press", "ui/key_e.png", 32f, "at the jeepney stop to ride"),    // Day 1: standing at the stop
         FOLLOW_SCHOOL("", null, 32f, "Follow the arrows to school on foot"),  // Day 1: no money left for the fare
         FOLLOW_AFTER_RIDE("", null, 32f, "Follow the arrows to school"),      // Day 1: just got off the jeepney
+        WAYPOINT("Lost? Press", "ui/key_m.png", 32f, "and click a place to set a route"),   // Day 1: last tip, goes by itself
         SHOP("Press", "ui/key_e.png", 32f, "at the store to buy a snack"),
         USE("", null, 32f, "Pick it with [1]-[4] or [WHEEL], press [F] to use it");   // [x] = key picture (KeyText)
 
@@ -49,9 +50,11 @@ public class TutorialHints {
     private static final float SPRINT_TIME = 0.8f;    // sprint this long to finish the SHIFT tip
     private static final float GAP = 0.8f;            // pause before the next tip shows
     private static final float GIVE_UP = 30f;         // a tip that is not required (Day 3 map tip) goes away after this long
+    private static final float WAYPOINT_TIME = 8f;    // the "Lost? Press M..." hint stays this long (or until the map is opened)
     private boolean required = false;                 // Day 1 tutorial: the tip stays until the player really does it
     private boolean withFollow = false;               // after the map tip: "Follow the arrows..." (Day 1 with a store)
     private boolean followed = false;                 // the game saw the player head toward the store
+    private boolean talkingNow = false;               // pop-up lines are playing: no tip is drawn
     private static final float BOX_Y = 164f;         // from the bottom of the screen (above the pop-up lines and inventory)
     private static final float TEXT_SCALE = 1.5f;     // the tips are this much bigger than the objective text, to be noticed
     private static final float SPACE = 10f;           // between words and the key picture
@@ -176,21 +179,27 @@ public class TutorialHints {
 
     // mapOpen / shopOpen: is the full map / a shop open right now
     // itemUsed: an item was used this frame
-    public void update(float delta, Player player, boolean mapOpen, boolean shopOpen, boolean itemUsed) {
+    // talking = pop-up lines are playing: tips never show on top of them (a new tip waits, one on screen hides
+    // and pops in again when the lines are over)
+    public void update(float delta, Player player, boolean mapOpen, boolean shopOpen, boolean itemUsed, boolean talking) {
+        talkingNow = talking;
         if (step < 0 || step >= Hint.values().length) return;
 
         float moved = (float) Math.hypot(player.getX() - lastX, player.getY() - lastY);
         lastX = player.getX();
         lastY = player.getY();
 
+        if (talking) {
+            if (alreadyDone(mapOpen, shopOpen, itemUsed)) finish();   // done meanwhile: skipped quietly
+            else if (gapTimer <= 0f) shownTime = 0f;                  // hidden: pops in again afterwards
+            return;
+        }
+
         if (gapTimer > 0f) {
             // a panel is open (shop, jeepney stop, full map): the next tip waits until it is closed.
             // If it is already done meanwhile (e.g. "press E at the store" while in the store), it is skipped.
             if (mapOpen || shopOpen) {
-                Hint waiting = Hint.values()[step];
-                boolean already = (waiting == Hint.MAP && mapOpen) || ((waiting == Hint.SHOP || waiting == Hint.JEEP) && shopOpen)
-                    || (waiting == Hint.USE && itemUsed) || (isFollow(waiting) && followed);
-                if (already) finish();
+                if (alreadyDone(mapOpen, shopOpen, itemUsed)) finish();
                 return;
             }
             gapTimer -= delta;
@@ -212,6 +221,9 @@ public class TutorialHints {
             case MAP:
                 done = mapOpen;
                 break;
+            case WAYPOINT:   // just a hint: gone once they open the map, or after a few seconds
+                done = mapOpen || shownTime >= WAYPOINT_TIME;
+                break;
             case FOLLOW:
             case FOLLOW_STOP:
             case FOLLOW_SCHOOL:
@@ -230,6 +242,13 @@ public class TutorialHints {
         if (done || (!required && shownTime >= GIVE_UP)) finish();
     }
 
+    // the current tip's action already happened (so it doesn't need to be shown)
+    private boolean alreadyDone(boolean mapOpen, boolean shopOpen, boolean itemUsed) {
+        Hint h = Hint.values()[step];
+        return ((h == Hint.MAP || h == Hint.WAYPOINT) && mapOpen) || ((h == Hint.SHOP || h == Hint.JEEP) && shopOpen)
+            || (h == Hint.USE && itemUsed) || (isFollow(h) && followed);
+    }
+
     private static boolean isFollow(Hint h) {
         return h == Hint.FOLLOW || h == Hint.FOLLOW_STOP || h == Hint.FOLLOW_SCHOOL || h == Hint.FOLLOW_AFTER_RIDE;
     }
@@ -243,6 +262,8 @@ public class TutorialHints {
             // MOVE -> SPRINT -> MAP (-> FOLLOW) lead on by themselves; the rest end here (the game shows SHOP / USE)
             boolean next = finished == Hint.MOVE || finished == Hint.SPRINT || toFollow;
             step = next ? step + 1 : -1;
+            // Day 1, last follow tip (to school) done: "Lost? Press [M] and click a place to set a route"
+            if (finished == Hint.FOLLOW_AFTER_RIDE || finished == Hint.FOLLOW_SCHOOL) step = Hint.WAYPOINT.ordinal();
             gapTimer = GAP;
             shownTime = 0f;
             progress = 0f;
@@ -250,7 +271,7 @@ public class TutorialHints {
     }
 
     public void draw(SpriteBatch batch, ShapeRenderer shape, BitmapFont font, float screenW, float screenH) {
-        if (step < 0 || step >= Hint.values().length || gapTimer > 0f) return;
+        if (step < 0 || step >= Hint.values().length || gapTimer > 0f || talkingNow) return;   // (not over dialogue)
         Hint hint = Hint.values()[step];
         Texture key = keys[step];
 

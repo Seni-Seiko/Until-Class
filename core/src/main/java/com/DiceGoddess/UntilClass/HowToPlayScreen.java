@@ -22,6 +22,7 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 // HOW TO PLAY (title screen), drawn over the title on the blank book (ui/panel_end_day.png):
 //   left page  = the controls, one row each; the key pictures "press" one after another (a little demo)
 //   right page = the goal, and the three statuses (Hurt, Soaked, Slowed) gently bobbing
+// Page 1 is the story (Andrew and Lily, the five mornings); the controls above are page 2.
 // EXIT (top right), Esc or E closes it. The layout is the same as reference/how_to_play_reference.png.
 // More pages with BACK / NEXT under the book (or A / D, arrow keys):
 //   page 2 = every item and what it does, page 3 = the map places and how waypoints work
@@ -44,7 +45,22 @@ public class HowToPlayScreen {
     // BACK / NEXT buttons under the book, and the page number between them
     private static final float BUTTON_W = 150f, BUTTON_H = 46f, BUTTON_Y = 30f;
     private static final float BACK_X = 410f, NEXT_X = 720f;
-    private static final int PAGES = 3;
+    private static final int PAGES = 4;
+    // story page (page 1): portraits, a short story, and the five mornings
+    private static final float PORTRAIT_H = 150f, PORTRAIT_Y = 360f;   // portrait height, and where their feet are
+    private static final String[] STORY_LINES = {
+        "Andrew walks his little sister Lily to school every day.",
+        "Class starts at 7:30. Lily is never in a hurry.",
+        "This week, the weather has other plans...",
+    };
+    // each morning: title, weather (it gets worse down the list)
+    private static final String[][] MORNINGS = {
+        {"An Ordinary Morning", "Sunny"},
+        {"A Change in Weather", "Light rain"},
+        {"Finding Another Way", "Floods"},
+        {"When the Wind Picks Up", "Strong wind"},
+        {"Until Class", "???"},
+    };
     // items page: 4 rows a page
     private static final float ITEM_ROW_TOP = 528f, ITEM_ROW_GAP = 98f, ITEM_ICON = 52f, ITEM_TEXT_W = 300f;
     // map page: 6 rows on the left page
@@ -118,6 +134,7 @@ public class HowToPlayScreen {
     private final Texture[] placeIcons = new Texture[PLACES.length];
     private final Texture[] waypointIcons = new Texture[WAYPOINT_ROWS.length];
     private final Texture circle, circleEdge;   // map place dots: white disc (tinted) and its dark outline
+    private final com.badlogic.gdx.graphics.g2d.TextureRegion andrew, lily;   // story page portraits (cropped), or null
     private float time = 0f;
     private boolean wasOnExit = false, wasOnBack = false, wasOnNext = false;
     private int page = 0;
@@ -141,6 +158,28 @@ public class HowToPlayScreen {
         white.dispose();
         circleEdge = disc(16);
         circle = disc(14);
+        andrew = portrait("story/andrew.png");
+        lily = portrait("story/lily.png");
+    }
+
+    // a cutscene portrait cropped to the part that isn't see-through (null if the file is missing)
+    private com.badlogic.gdx.graphics.g2d.TextureRegion portrait(String path) {
+        if (!Gdx.files.internal(path).exists()) return null;
+        Pixmap p = new Pixmap(Gdx.files.internal(path));
+        int minX = p.getWidth(), minY = p.getHeight(), maxX = -1, maxY = -1;
+        for (int y = 0; y < p.getHeight(); y++) {
+            for (int x = 0; x < p.getWidth(); x++) {
+                if ((p.getPixel(x, y) & 0xff) > 16) {
+                    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                }
+            }
+        }
+        Texture t = new Texture(p);
+        t.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        p.dispose();
+        return maxX < 0 ? new com.badlogic.gdx.graphics.g2d.TextureRegion(t)
+            : new com.badlogic.gdx.graphics.g2d.TextureRegion(t, minX, minY, maxX - minX + 1, maxY - minY + 1);
     }
 
     // a white disc in a 32x32 picture (radius r, centred), for the map place dots
@@ -202,9 +241,11 @@ public class HowToPlayScreen {
         if (back && page > 0) {
             page--;
             time = 0f;
+            SoundManager.playUi(SoundEffect.BUTTON_PRESS);   // the menu button click
         } else if (next && page < PAGES - 1) {
             page++;
             time = 0f;
+            SoundManager.playUi(SoundEffect.BUTTON_PRESS);
         }
 
         draw(onExit, onBack, onNext);
@@ -233,11 +274,16 @@ public class HowToPlayScreen {
         batch.begin();
         batch.draw(book, 0, 0, SCREEN_W, SCREEN_H);
         if (page == 0) {
+            title("THE STORY", LEFT_MID);
+            title("FIVE MORNINGS", RIGHT_MID);
+            drawStory();
+            drawMornings();
+        } else if (page == 1) {
             title("HOW TO PLAY", LEFT_MID);
             title("THE GOAL", RIGHT_MID);
             drawControls();
             drawGoal();
-        } else if (page == 1) {
+        } else if (page == 2) {
             title("ITEMS", LEFT_MID);
             title("MORE ITEMS", RIGHT_MID);
             drawItems(0, 0f);
@@ -255,6 +301,62 @@ public class HowToPlayScreen {
         batch.setColor(Color.WHITE);
         batch.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    // ---- page 1, left: Andrew and Lily, and the story so far ----
+    private void drawStory() {
+        // the two of them side by side, gently bobbing (Lily a little after Andrew)
+        drawPortrait(andrew, "ANDREW", "the big brother", LEFT_MID - 100f, 0f);
+        drawPortrait(lily, "LILY", "the little sister", LEFT_MID + 100f, 1.3f);
+        float y = PORTRAIT_Y - 74f;
+        for (int i = 0; i < STORY_LINES.length; i++) {
+            boolean last = i == STORY_LINES.length - 1;
+            BitmapFont f = last ? boldFont : textFont;
+            f.setColor(last ? RED : TEXT);
+            layout.setText(f, STORY_LINES[i], f.getColor(), LINE_W, Align.center, true);
+            f.draw(batch, layout, LINE_X, y);
+            y -= layout.height + 14f;
+        }
+        textFont.setColor(Color.WHITE);
+        boldFont.setColor(Color.WHITE);
+    }
+
+    private void drawPortrait(com.badlogic.gdx.graphics.g2d.TextureRegion r, String name, String role, float cx, float phase) {
+        float bob = BOB_HEIGHT * (float) Math.sin(time * BOB_SPEED * 0.7f + phase);
+        if (r != null) {
+            float w = r.getRegionWidth() * PORTRAIT_H / r.getRegionHeight();
+            batch.draw(r, cx - w / 2f, PORTRAIT_Y + bob, w, PORTRAIT_H);
+        }
+        boldFont.setColor(TITLE);
+        boldFont.draw(batch, name, cx - 90f, PORTRAIT_Y - 12f, 180f, Align.center, false);
+        textFont.setColor(GREY);
+        textFont.draw(batch, role, cx - 90f, PORTRAIT_Y - 38f, 180f, Align.center, false);
+    }
+
+    // ---- page 1, right: the five mornings, the weather getting worse, and the question ----
+    private void drawMornings() {
+        float x = 680f, w = 408f, top = 524f, gap = 58f;
+        for (int i = 0; i < MORNINGS.length; i++) {
+            float mid = top - i * gap - 22f;
+            boolean last = i == MORNINGS.length - 1;
+            // a little day tag, darker each day
+            float dark = 1f - 0.12f * i;
+            batch.setColor(TITLE.r * dark + (1 - dark) * 0.1f, TITLE.g * dark, TITLE.b * dark + (1 - dark) * 0.1f, 1f);
+            batch.draw(pixel, x, mid - 16f, 78f, 32f);
+            batch.setColor(Color.WHITE);
+            boldFont.setColor(CREAM);
+            boldFont.draw(batch, "DAY " + (i + 1), x, mid + boldFont.getCapHeight() / 2f, 78f, Align.center, false);
+            boldFont.setColor(last ? RED : TEXT);
+            boldFont.draw(batch, MORNINGS[i][0], x + 92f, mid + 10f + boldFont.getCapHeight() / 2f);
+            textFont.setColor(last ? RED : GREY);
+            textFont.draw(batch, MORNINGS[i][1], x + 92f, mid - 12f + textFont.getCapHeight() / 2f);
+            if (!last) rect(LINE, x, mid - 29f, w, 2f);
+        }
+        centered(boldFont, "Will you make it to class on time...", TEXT, 214f);
+        centered(boldFont, "or will you keep them safe?", RED, 186f);
+        centered(textFont, "Press NEXT to learn how to play.", GREY, 150f);
+        boldFont.setColor(Color.WHITE);
+        textFont.setColor(Color.WHITE);
     }
 
     // ---- left page: the controls, the keys pressed one after another ----
@@ -458,6 +560,8 @@ public class HowToPlayScreen {
         boldFont.dispose();
         book.dispose();
         exit.dispose();
+        if (andrew != null) andrew.getTexture().dispose();
+        if (lily != null) lily.getTexture().dispose();
         pixel.dispose();
         for (Texture t : rowIcons) t.dispose();
         for (Texture t : statusIcons) t.dispose();

@@ -65,8 +65,8 @@ public class Player implements Collidable {
     private boolean slipping = false;   // the current stun is from slipping (not a car)
     private boolean hurt = false;       // hit by a car and not treated yet
     private boolean soaked = false;     // walking in the rain without protection
-    private static final float HURT_SPEED = 0.8f;      // hurt: walk at 80% speed
-    private static final float SOAKED_SPEED = 0.8f;    // soaked: walk at 80% speed too (both: 64%)
+    public static final float HURT_SPEED = 0.7f;      // hurt: walk at 70% speed
+    public static final float SOAKED_SPEED = 0.75f;   // soaked: walk at 75% speed (both: about 53%)
     private static final float SOAKED_DRAIN = 2f;      // soaked: walking tires you this many times faster
     private float safeTimer = 0f;
     private float knockTimer = 0f;
@@ -186,6 +186,11 @@ public class Player implements Collidable {
     // soaked (rain without umbrella/raincoat): slower, and walking tires you faster
     public void setSoaked(boolean soaked) {
         this.soaked = soaked;
+    }
+
+    // how much hurt / soaked slow you down right now (1 = normal); the walk animation uses it too
+    public float getStatusSpeed() {
+        return (hurt ? HURT_SPEED : 1f) * (soaked ? SOAKED_SPEED : 1f);
     }
 
     public boolean isSoaked() {

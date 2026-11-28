@@ -64,7 +64,14 @@ public class MapTalk {
         for (StoryLine line : lines) {
             if (line.getType() == StoryLine.Type.SAY) waiting.add(line);
         }
-        if (current == null) next();
+        if (current == null && !held) next();
+    }
+
+    // held = a banner is on screen: lines wait (and their sound too) until it is gone
+    private boolean held = false;
+
+    public void setHeld(boolean held) {
+        this.held = held;
     }
 
     public void clear() {
@@ -77,12 +84,17 @@ public class MapTalk {
         return current == null ? "" : current.getText();
     }
 
+    // a line is on screen, or lines are waiting (held back by a banner)
     public boolean isTalking() {
-        return current != null;
+        return current != null || !waiting.isEmpty();
     }
 
     public void update(float delta) {
-        if (current == null) return;
+        if (held) return;                  // a banner is up: everything waits
+        if (current == null) {
+            if (!waiting.isEmpty()) next();   // lines that were held back start now
+            return;
+        }
         timer -= delta;
         lineAge += delta;
         bandAge += delta;

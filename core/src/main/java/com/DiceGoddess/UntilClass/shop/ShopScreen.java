@@ -121,6 +121,9 @@ public class ShopScreen {
     private int countFrom = 0;          // the amount before paying (the number counts down from it)
     private int spentAmount = 0;        // for the "-12"
     private float moneyAnim = 0f;       // > 0 while the spend animation plays
+    // not enough money: the MONEY row shakes, goes red and pulses (like the jeepney stop), then settles
+    private static final float NO_MONEY_TIME = 1f, NO_MONEY_SHAKE = 6f;
+    private float noMoneyTimer = 0f;
 
     private final Color orange = new Color(1f, 0.6f, 0.2f, 1f);
     private final Color red = new Color(1f, 0.25f, 0.25f, 1f);
@@ -236,6 +239,7 @@ public class ShopScreen {
         boughtThisVisit = false;
         lastMoney = gameState.money;   // no animation for money that changed while the shop was closed
         moneyAnim = 0f;
+        noMoneyTimer = 0f;
         swapFor = null;
         viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
         lastMouseX = Gdx.input.getX();
@@ -313,6 +317,13 @@ public class ShopScreen {
         messageTimer = MESSAGE_TIME;
     }
 
+    // tried to buy without enough money: message, the no-money sound, and the MONEY row shakes red
+    private void notEnoughMoney() {
+        showMessage("Not enough money!");
+        SoundManager.playUi(SoundEffect.NO_FARE);   // no_money_for_jeep.ogg, same as the jeepney stop
+        noMoneyTimer = NO_MONEY_TIME;
+    }
+
     // buys the item under the cursor: pays for it and puts it in the bag
     private void tryBuy() {
         if (items().isEmpty()) {
@@ -331,13 +342,13 @@ public class ShopScreen {
         }
         if (gameState.isBagFull()) {
             if (gameState.money < item.price) {
-                showMessage("Not enough money!");
+                notEnoughMoney();
             } else {
                 swapFor = item;   // ask which bag item to leave here (the question is drawn by drawMenu)
                 SoundManager.playUi(SoundEffect.HOVER);
             }
         } else if (!gameState.spend(item.price)) {
-            showMessage("Not enough money!");
+            notEnoughMoney();
         } else {
             gameState.bag.add(ItemCatalog.create(item.name));
             if (item.name.equals(ItemCatalog.RADIO)) gameState.ownsRadio = true;   // it's at home from now on
@@ -367,7 +378,7 @@ public class ShopScreen {
             return;
         }
         if (!gameState.spend(swapFor.price)) {
-            showMessage("Not enough money!");
+            notEnoughMoney();
             swapFor = null;
             return;
         }
@@ -564,8 +575,22 @@ public class ShopScreen {
         batch.draw(pixel, left, mid + MONEY_LINE_ABOVE, right - left, 2f);   // the thin line above the row
         batch.setColor(Color.WHITE);
 
+        // not enough money: 0..1, strongest right after the try, fading out
+        float dtNo = Gdx.graphics.getDeltaTime();
+        if (noMoneyTimer > 0f) noMoneyTimer = Math.max(0f, noMoneyTimer - dtNo);
+        float k = noMoneyTimer / NO_MONEY_TIME;
+        float age = NO_MONEY_TIME - noMoneyTimer;
+        float shake = k > 0f ? NO_MONEY_SHAKE * k * (float) Math.sin(age * 45f) : 0f;
+        float noPulse = 1f + 0.25f * k * Math.abs((float) Math.sin(age * 9f));
+        if (k > 0f) {   // a soft red flash behind the row
+            batch.setColor(MONEY_SPENT.r, MONEY_SPENT.g, MONEY_SPENT.b, 0.25f * k);
+            batch.draw(pixel, left, mid - 18f, right - left, 36f);
+            batch.setColor(Color.WHITE);
+        }
+
+        nameFont.setColor(k > 0f ? new Color(PAGE_TEXT).lerp(MONEY_SPENT, k) : PAGE_TEXT);
+        nameFont.draw(batch, "MONEY", left + shake * 0.5f, mid + nameFont.getCapHeight() / 2f);
         nameFont.setColor(PAGE_TEXT);
-        nameFont.draw(batch, "MONEY", left, mid + nameFont.getCapHeight() / 2f);
 
         // money went down (bought something): the number counts down, pops and flashes red, the coin bounces,
         // and "-12" floats up and fades
@@ -580,13 +605,13 @@ public class ShopScreen {
         float t = moneyAnim / MONEY_ANIM_TIME;                   // 1 just after paying -> 0 when settled
         int shown = Math.round(gameState.money + (countFrom - gameState.money) * t * t);   // counts down quickly, then eases
 
-        float pop = 1f + MONEY_POP * t;
+        float pop = (1f + MONEY_POP * t) * noPulse;
         float oldX = nameFont.getData().scaleX, oldY = nameFont.getData().scaleY;
         nameFont.getData().setScale(oldX * pop, oldY * pop);
         String amount = String.valueOf(shown);
         layout.setText(nameFont, amount);
-        float amountX = right - layout.width;
-        Color numberColor = new Color(PAGE_TEXT).lerp(MONEY_SPENT, t);
+        float amountX = right - layout.width + shake;
+        Color numberColor = new Color(PAGE_TEXT).lerp(MONEY_SPENT, Math.max(t, Math.min(1f, k * 1.5f)));
         nameFont.setColor(numberColor);
         nameFont.draw(batch, amount, amountX, mid + nameFont.getCapHeight() / 2f);
         nameFont.getData().setScale(oldX, oldY);
@@ -594,8 +619,10 @@ public class ShopScreen {
 
         // coin: bounces up and down a few times, a little bigger at first
         float bounce = MONEY_BOUNCE * t * Math.abs((float) Math.sin((1f - t) * Math.PI * 3f));
-        float size = MONEY_ICON * (1f + MONEY_POP * 0.6f * t);
+        float size = MONEY_ICON * (1f + MONEY_POP * 0.6f * t) * noPulse;
+        if (k > 0f) batch.setColor(1f, 1f - 0.6f * k, 1f - 0.6f * k, 1f);   // the coin goes red too
         batch.draw(coin, amountX - size - 10f, mid - size / 2f + bounce, size, size);
+        batch.setColor(Color.WHITE);
 
         // "-12" rising above the amount and fading out
         if (moneyAnim > 0f) {
