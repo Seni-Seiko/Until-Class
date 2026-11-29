@@ -21,6 +21,7 @@ public class Player implements Collidable {
     private float speed;
     private float exhaustionTimer = 0f;
     private static final float EXHAUSTION_DURATION = 2f;
+    private float staminaLastFrame = 100f;   // stamina at the end of last frame (to see the moment it runs out)
     private static final float SPRINT_RESUME = 20f;   // after running out: stamina needed before you can sprint again
     private boolean needsRest = false;                // ran out, and not back up to SPRINT_RESUME yet
 
@@ -31,10 +32,10 @@ public class Player implements Collidable {
     private float maxStamina = 100f;
     private float stamina = 100f;
     private float sprintDrain = 20f;      // per second while sprinting
-    private float walkDrain = 0f;         // per second while walking: 0 = walking never costs stamina (only sprinting and floodwater do)
     private float staminaRecovery = 15f;  // per second while standing still (up to full)
-    private float walkRecovery = 3f;      // per second while walking, but only up to WALK_FLOOR
-    private static final float WALK_FLOOR = 20f;   // walking never takes stamina below this; only sprinting can empty it
+    private float walkRecovery = 6f;      // per second while walking: set each day from the weather (Weather.java);
+                                          // none while Soaked or wading in floodwater
+    private boolean walkRegen = true;     // false while in floodwater (the game sets it every frame)
     private static final float SPRINT_MULTIPLIER = 1.6f;   // sprint speed = walk speed x this
 
     private Hitbox hitbox;
@@ -67,7 +68,6 @@ public class Player implements Collidable {
     private boolean soaked = false;     // walking in the rain without protection
     public static final float HURT_SPEED = 0.7f;      // hurt: walk at 70% speed
     public static final float SOAKED_SPEED = 0.75f;   // soaked: walk at 75% speed (both: about 53%)
-    private static final float SOAKED_DRAIN = 2f;      // soaked: walking tires you this many times faster
     private float safeTimer = 0f;
     private float knockTimer = 0f;
     private float knockDirX = 0f, knockDirY = 0f;
@@ -96,6 +96,7 @@ public class Player implements Collidable {
         this.x = x;
         this.y = y;
         stamina = maxStamina;
+        staminaLastFrame = maxStamina;
         exhaustionLocked = false;
         exhaustionTimer = 0f;
         needsRest = false;
@@ -147,6 +148,16 @@ public class Player implements Collidable {
         safeTimer = safeTime;
         stamina = Math.max(0f, stamina - staminaLoss);
         wasSprinting = false;
+    }
+
+    // today's walking regen (stamina per second), from the weather
+    public void setWalkRecovery(float perSecond) {
+        walkRecovery = perSecond;
+    }
+
+    // false while wading in floodwater: walking doesn't get stamina back there
+    public void setWalkRegen(boolean on) {
+        walkRegen = on;
     }
 
     // lose stamina from outside (e.g. wading through floodwater)
@@ -287,27 +298,31 @@ public class Player implements Collidable {
 
             if (sprinting) {
                 stamina = Math.max(0, stamina - sprintDrain * delta);
-            } else if (moving) {
-                // walking slowly tires you, but only down to WALK_FLOOR (it can't make you exhausted).
-                // Below the floor (after sprinting yourself out), walking slowly brings you back up to it.
-                if (stamina > WALK_FLOOR) {
-                    stamina = Math.max(WALK_FLOOR, stamina - walkDrain * (soaked ? SOAKED_DRAIN : 1f) * delta);
-                } else {
-                    stamina = Math.min(WALK_FLOOR, stamina + walkRecovery * delta);
-                }
             } else if (regenDelayTimer > 0) {
-                regenDelayTimer = Math.max(0, regenDelayTimer - delta);
+                regenDelayTimer = Math.max(0, regenDelayTimer - delta);   // a moment after sprinting, then it refills
+            } else if (moving) {
+                // walking gets stamina back too: slower than standing still, and slower the worse the weather.
+                // None while Soaked (stay dry with the Umbrella / Raincoat), or wading in floodwater.
+                if (walkRegen && !soaked) {
+                    stamina = Math.min(maxStamina, stamina + walkRecovery * delta);
+                }
             } else {
                 stamina = Math.min(maxStamina, stamina + staminaRecovery * delta);
             }
 
+            // exhausted only at the moment stamina RUNS OUT (from above 0, by running or floodwater). Not again
+            // straight after, while it sits at 0 with nothing refilling it (Soaked / in floodwater): that used to
+            // restart the exhaustion every frame and kept the player stuck exhausted at 0.
             if (stamina <= 0) {
                 stamina = 0;
-                exhaustionLocked = true;
-                exhaustionTimer = EXHAUSTION_DURATION;
-                needsRest = true;   // no sprinting until SPRINT_RESUME
+                if (staminaLastFrame > 0f) {
+                    exhaustionLocked = true;
+                    exhaustionTimer = EXHAUSTION_DURATION;
+                    needsRest = true;   // no sprinting until SPRINT_RESUME
+                }
             }
         }
+        staminaLastFrame = stamina;
 
         wasSprinting = sprinting;
 

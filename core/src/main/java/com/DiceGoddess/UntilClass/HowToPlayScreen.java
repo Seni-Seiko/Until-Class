@@ -49,7 +49,7 @@ public class HowToPlayScreen {
     // story page (page 1): portraits, a short story, and the five mornings
     private static final float PORTRAIT_H = 150f, PORTRAIT_Y = 360f;   // portrait height, and where their feet are
     private static final String[] STORY_LINES = {
-        "Dani walks his little sister Lily to school every day.",
+        "Andrew walks his little sister Lily to school every day.",
         "Class starts at 7:30. Lily is never in a hurry.",
         "This week, the weather has other plans...",
     };
@@ -81,7 +81,7 @@ public class HowToPlayScreen {
     };
     // map places: picture (or null = a coloured circle like on the map), circle colour, name, what it means
     private static final Object[][] PLACES = {
-        {"ui/boy_map_indicator.png", null, "You", "Where Dani is right now."},
+        {"ui/boy_map_indicator.png", null, "You", "Where Andrew is right now."},
         {"ui/marker_school.png", null, "School", "Your goal. Get there by 7:30!"},
         {null, new Color(0.35f, 0.85f, 0.35f, 1f), "Home", "Where your day starts."},
         {null, new Color(0.65f, 0.45f, 1f, 1f), "Jeepney Stop", "Press [E] to ride. Costs a fare."},
@@ -91,9 +91,9 @@ public class HowToPlayScreen {
     // waypoint controls on the map page: picture, how tall, words
     private static final String[][] WAYPOINT_ROWS = {
         {"ui/key_m.png", "36", "Open the map"},
-        {"ui/mouse_left_click.png", "44", "Click a landmark: track it"},
+        {"ui/mouse_left_click.png", "44", "Click: track a place"},
         {"ui/mouse_wheel.png", "44", "Zoom in / out"},
-        {"ui/key_u.png", "36", "Back to Dani"},
+        {"ui/key_u.png", "36", "Back to Andrew"},
     };
 
     private static final Color TEXT = Color.valueOf("3D2A5A");
@@ -109,11 +109,11 @@ public class HowToPlayScreen {
     private static final String[][] ROWS = {
         {"ui/wasd_keys.png", "44", "Move"},
         {"ui/key_shift.png", "36", "Run (uses stamina)"},
-        {"ui/key_e.png", "36", "Shops, jeepney stops"},
+        {"ui/key_e.png", "36", "Shops, jeepneys"},
         {"ui/key_m.png", "36", "Open the map"},
-        {"ui/mouse_wheel.png", "44", "Pick an item  (or 1-5)"},
+        {"ui/mouse_wheel.png", "44", "Pick item (1-5)"},
         {"ui/key_f.png", "36", "Use / wear the item"},
-        {"ui/mouse_left_click.png", "44", "Set a waypoint (map)"},
+        {"ui/mouse_left_click.png", "44", "Map waypoint"},
     };
     private static final String[][] STATUSES = {
         {"ui/hurt.png", "HURT", "Cars"}, {"ui/soaked.png", "SOAKED", "Rain"}, {"ui/icon_slowed.png", "SLOWED", "Floods"},
@@ -158,7 +158,7 @@ public class HowToPlayScreen {
         white.dispose();
         circleEdge = disc(16);
         circle = disc(14);
-        andrew = portrait("story/dani.png");
+        andrew = portrait("story/andrew.png");
         lily = portrait("story/lily.png");
     }
 
@@ -308,7 +308,7 @@ public class HowToPlayScreen {
     // ---- page 1, left: Andrew and Lily, and the story so far ----
     private void drawStory() {
         // the two of them side by side, gently bobbing (Lily a little after Andrew)
-        drawPortrait(andrew, "DANI", "the big brother", LEFT_MID - 100f, 0f);
+        drawPortrait(andrew, "ANDREW", "the big brother", LEFT_MID - 100f, 0f);
         drawPortrait(lily, "LILY", "the little sister", LEFT_MID + 100f, 1.3f);
         float y = PORTRAIT_Y - 74f;
         for (int i = 0; i < STORY_LINES.length; i++) {

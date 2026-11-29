@@ -131,7 +131,7 @@ public final class ObjectiveList {
             case 2:
                 task("pack", "Pack your Go-Bag").state = State.DONE;   // done on the go-bag screen before this
                 task("buy", "Buy supplies at the market (optional)", "buy").optional = true;   // never the current task
-                useTip("gear", "Put on your Raincoat or Umbrella [F]", ItemCatalog.RAINCOAT, ItemCatalog.UMBRELLA);
+                useTip("gear", "Open your Umbrella [F]", ItemCatalog.UMBRELLA, ItemCatalog.RAINCOAT);   // no Raincoat at home before Day 4 (a bought one counts too)
                 useTip("tired", "Tired? Drink Water or eat a Snack [F]", ItemCatalog.WATER, ItemCatalog.SNACK);
                 avoid("puddles", "Stay out of puddles", "water");
                 avoid("run", "Don't run on wet roads", "slip");
@@ -139,7 +139,7 @@ public final class ObjectiveList {
                 break;
             case 3:
                 task("map", "Check the map [M]", "map");
-                useTip("gear", "Put on your Raincoat or Umbrella [F]", ItemCatalog.RAINCOAT, ItemCatalog.UMBRELLA);
+                useTip("gear", "Open your Umbrella [F]", ItemCatalog.UMBRELLA, ItemCatalog.RAINCOAT);   // no Raincoat at home before Day 4 (a bought one counts too)
                 useTip("tired", "Tired? Drink Water or eat a Snack [F]", ItemCatalog.WATER, ItemCatalog.SNACK);
                 avoid("flood", "Stay out of floodwater", "flood");
                 avoid("run", "Don't run on wet roads", "slip");

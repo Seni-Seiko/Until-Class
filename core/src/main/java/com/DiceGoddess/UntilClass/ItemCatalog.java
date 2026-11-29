@@ -31,6 +31,21 @@ public class ItemCatalog {
         add(FLASHLIGHT, "Press F to turn it on or off. Lights up around you when it's dark.", "ui/item_flashlight.png", false,  true);
     }
 
+    // the first day an item is at home for the Go-Bag (given in the evening scene the day before).
+    // Not listed = there from Day 1. The Radio is also from Day 1, but only once one has been bought.
+    private static final Map<String, Integer> UNLOCK_DAY = new LinkedHashMap<>();
+    static {
+        UNLOCK_DAY.put(UMBRELLA, 2);     // Day 1 evening: Lily brings her umbrella
+        UNLOCK_DAY.put(FLASHLIGHT, 3);   // Day 2 evening: Lola gives you her flashlight
+        UNLOCK_DAY.put(RAINCOAT, 4);     // Day 3 evening: Mom gives you a raincoat for the wind
+    }
+
+    // the day this item can first be packed at home
+    public static int unlockDay(String name) {
+        Integer d = UNLOCK_DAY.get(name);
+        return d == null ? 1 : d;
+    }
+
     private static void add(String name, String description, String icon, boolean required, boolean usable) {
         ITEMS.put(name, new Item(name, description, icon, required, usable));
     }

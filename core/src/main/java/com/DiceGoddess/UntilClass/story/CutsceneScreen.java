@@ -80,9 +80,14 @@ public class CutsceneScreen {
     private static final Color CHOICE_TITLE = Color.valueOf("FFD84A");   // yellow
     private static final Color BUTTON_FILL = Color.valueOf("F3EBD3");    // cream, like the dialogue box
     private static final Color BUTTON_EDGE_COLOR = Color.valueOf("3D2A5A");
+
+    // the time-skip card ("card: Later that evening..."): black screen, words in the middle
+    private static final float CARD_FADE = 0.6f;            // the words fade in (and out at the end)
+    private static final float CARD_TIME = 2.6f;            // goes on by itself after this long
+    private static final float CARD_SKIP = 0.6f;            // SPACE / click can't skip it before this
     // --------------------------------------------------
 
-    private static final String PLAYER_NAME = "dani";     // stands on the left; everyone else on the right
+    private static final String PLAYER_NAME = "andrew";     // stands on the left; everyone else on the right
     private static final float RADIO_FADE_TIME = 0.8f;   // seconds the radio sound takes to fade once someone else talks
     private static final String[] NO_PICTURE = {"narrator", "radio"};
 
@@ -120,6 +125,10 @@ public class CutsceneScreen {
     private float typed;           // how many letters of it are showing
     private SoundEffect voice;     // the speaker's talking sound while the line types out, or null
     private boolean radioOn;       // the radio sound already played in this cutscene (once only)
+
+    private String card;           // not null while a time-skip card is up
+    private Texture cardPicture;   // drawn behind the card's words: the "bg:" line just before it, or null (black)
+    private float cardTimer;
 
     private StoryLine choosing;    // not null while the player picks an option
     private int hover = 0;
@@ -167,12 +176,14 @@ public class CutsceneScreen {
         dayOver = false;
         choosing = null;
         saying = null;
+        card = null;
         radioOn = false;
         leftCharacter = null;
         rightCharacter = null;
         inputDelay = INPUT_DELAY;
         finished = false;
         startScene(sceneName);
+        fadeTimer = FADE_TIME;   // every cutscene fades in from black (even with the same picture as last time)
     }
 
     // draws the cutscene. Returns true once it is over.
@@ -189,6 +200,16 @@ public class CutsceneScreen {
         if (choosing != null) {
             choiceTimer += delta;
             updateChoice();
+        }
+        else if (card != null) {
+            cardTimer += delta;
+            boolean skip = cardTimer >= CARD_SKIP && inputDelay <= 0f && nextPressed();
+            if (skip) SoundManager.playUi(SoundEffect.DIALOGUE_SKIP);
+            if (skip || cardTimer >= CARD_TIME) {
+                card = null;
+                fadeTimer = FADE_TIME;   // the next picture fades in from the black
+                runUntilSomethingToShow();
+            }
         }
         else if (inputDelay <= 0f && nextPressed()) {
             SoundManager.playUi(SoundEffect.DIALOGUE_SKIP);
@@ -273,6 +294,17 @@ public class CutsceneScreen {
                 case SAY:
                     say(line);
                     return;
+                case CARD:
+                    stopRadio();
+                    card = line.getText();
+                    cardTimer = 0f;
+                    // a "bg:" line right before the card is its picture (e.g. day1_later_that_evening); else black
+                    boolean bgBefore = index >= 2 && lines.get(index - 2).getType() == StoryLine.Type.BACKGROUND;
+                    cardPicture = bgBefore ? background : null;
+                    return;
+                case SOUND:
+                    playSound(line.getText());
+                    break;
             }
         }
         finished = true;   // ran out of lines
@@ -305,10 +337,19 @@ public class CutsceneScreen {
             radioOn = false;
         }
         if (who.equals("narrator")) return;
-        voice = who.equals("dani") ? SoundEffect.ANDREW_TALK
+        voice = who.equals("andrew") ? SoundEffect.ANDREW_TALK
             : who.equals("lily") ? SoundEffect.LILY_TALK
             : SoundEffect.OTHER_TALK;
         SoundManager.playUi(voice);
+    }
+
+    // "sound: shop_buy" -> SoundEffect.SHOP_BUY
+    private void playSound(String name) {
+        try {
+            SoundManager.playUi(SoundEffect.valueOf(name.trim().toUpperCase()));
+        } catch (IllegalArgumentException e) {
+            Gdx.app.error("Story", "sound: " + name + ": no sound with that name (see audio/SoundEffect.java)");
+        }
     }
 
     // the cutscene is over: the radio goes quiet
@@ -412,6 +453,11 @@ public class CutsceneScreen {
         batch.setProjectionMatrix(camera.combined);
         shape.setProjectionMatrix(camera.combined);
 
+        if (card != null) {
+            drawCard();
+            return;
+        }
+
         batch.begin();
         drawBackground();
         String talking = saying != null ? pictureName(saying.getSpeaker()) : null;
@@ -437,6 +483,26 @@ public class CutsceneScreen {
             batch.end();
         }
         Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    // the time-skip card: its picture (or black), the words in the middle; both fade in, then out just before
+    // it goes on
+    private void drawCard() {
+        float a = Math.min(1f, cardTimer / CARD_FADE);
+        a = Math.min(a, Math.max(0f, (CARD_TIME - cardTimer) / CARD_FADE));
+        batch.begin();
+        if (cardPicture != null) {
+            float scale = Math.min(SCREEN_W / cardPicture.getWidth(), SCREEN_H / cardPicture.getHeight());
+            float w = cardPicture.getWidth() * scale, h = cardPicture.getHeight() * scale;
+            batch.setColor(a, a, a, 1f);   // fades in from black and back out (like the words)
+            batch.draw(cardPicture, (SCREEN_W - w) / 2f, (SCREEN_H - h) / 2f, w, h);
+            batch.setColor(Color.WHITE);
+        }
+        choiceTitleFont.setColor(NAME_TEXT.r, NAME_TEXT.g, NAME_TEXT.b, a);
+        choiceTitleFont.draw(batch, card.toUpperCase(), 0, SCREEN_H / 2f + choiceTitleFont.getCapHeight() / 2f,
+            SCREEN_W, Align.center, true);
+        choiceTitleFont.setColor(Color.WHITE);
+        batch.end();
     }
 
     // the whole picture, as big as fits, centred (dark bars on the sides if it is not 16:9)

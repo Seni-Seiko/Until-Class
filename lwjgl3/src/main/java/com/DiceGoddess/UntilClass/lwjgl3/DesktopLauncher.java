@@ -1,7 +1,10 @@
 package com.DiceGoddess.UntilClass.lwjgl3;
 
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Graphics;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
+import com.DiceGoddess.UntilClass.ScreenMode;
 import com.DiceGoddess.UntilClass.UntilClassGame;
 
 
@@ -13,6 +16,8 @@ public class DesktopLauncher {
     }
 
     private static Lwjgl3Application createApplication() {
+        // fullscreen OFF (Options > GRAPHICS, or F11) = windowed fullscreen: the window maximized
+        ScreenMode.maximize = () -> ((Lwjgl3Graphics) Gdx.graphics).getWindow().maximizeWindow();
         return new Lwjgl3Application(new UntilClassGame(), getDefaultConfiguration());
     }
 

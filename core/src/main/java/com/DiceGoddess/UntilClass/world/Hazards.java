@@ -177,7 +177,7 @@ public class Hazards {
     // ---- day-only OBJECT tile layers (e.g. objects_3_5): plain things that are only there on some days ----
     // A tile layer named "objects_<days>" (objects_3_5 = days 3 and 5, or a "days" layer property) only shows
     // on its days, and every painted tile is solid (can't be walked through), like a wall. Unlike hazards they
-    // don't hurt, don't trigger "road blocked" lines, aren't "danger" for the Radio, and show on the map.
+    // don't hurt and don't trigger "road blocked" lines. Like hazards, they stay off the minimap and full map until the Radio is used.
     private final ArrayList<TiledMapTileLayer> dayObjectLayers = new ArrayList<>();
     private final ArrayList<HashSet<Integer>> dayObjectDays = new ArrayList<>();
     private final ArrayList<Blocker> dayObjectWalls = new ArrayList<>();
@@ -269,6 +269,11 @@ public class Hazards {
     public boolean isHazardLayer(MapLayer layer) {
         for (TileHazard t : tileHazards) if (t.layer == layer) return true;
         return false;
+    }
+
+    // the day-only object layers (objects_3_5...), so the minimap can leave them out
+    public boolean isDayObjectLayer(MapLayer layer) {
+        return dayObjectLayers.contains(layer);
     }
 
     // turn on the hazards for this day (call at the start of every day)
