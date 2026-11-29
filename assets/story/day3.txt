@@ -1,59 +1,61 @@
 // DAY 3: FINDING ANOTHER WAY  (heavy rain + flood, spawn: Lola's house)
 
 # day3_morning
-bg: living_room_raining
-Dani: That's a lot of rain.
+bg: lola_living_room
+Andrew: That's a lot of rain.
 Lily: Kuya... is it still raining?
-Dani: More than yesterday.
+Andrew: More than yesterday.
 Radio: Heavy rain this morning. Avoid flooded roads and monitor official announcements.
 Lola: You two be careful. These streets flood fast.
-Dani: We've never walked to school from here...
+Andrew: We've never walked to school from here...
 Lily: Sightseeing!
-Dani: In THIS weather?
+Andrew: In THIS weather?
 Mother: Check your Go-Bags. Don't assume everything is still there.
 Mother: And listen. Do not walk into floodwater. You can't tell how deep it is or what's underneath.
 Mother: If it gets dangerous, stop and find a safe place.
-Dani: Yes, Mom.
+Andrew: Yes, Mom.
 Lily: We'll be careful!
 Lola: Here. For the road. Don't spend it all on snacks, Lily.
+sound: shop_buy
+Narrator: Lola gave Lily 40 pesos for the road.
 prompt: Use the map [M] to find a safe way to school.
 
 // ---- POP-UP LINES (see day1.txt for the events) ----
 
 # day3_map_start
 Lily: Which way is school?
-Dani: ...Let me check the map.
+Andrew: ...Let me check the map.
 
 # day3_map_flood
-Lily: Kuya, stop! Mom said not to go in!
-Dani: ...You're right. We don't know how deep it is. Let's find another way.
+Lily: Kuya, why are we in the water?! Mom JUST said not to go in!
+Andrew: ...You're right. We don't know how deep it is. Let's find another way.
 
 # day3_map_jeepney
 Lily: That wasn't even our stop...
-Dani: Floods change the routes too. We walk from here.
+Andrew: Floods change the routes too. We walk from here.
 
 # day3_map_slip
 Lily: Kuya! The road's too slippery to run!
 
 # day3_map_sprint
 Lily: Careful what you wish for, huh. I wanted to see new roads...
-Dani: Now you're seeing ALL of them.
+Andrew: Now you're seeing ALL of them.
 
 // not built yet (need the flood zones in Tiled):
-//   near flood:   Lily: Kuya, look! The road is flooded! Can we just cross quickly? / Dani: No. We don't know how deep it is. And that water is dirty.
+//   near flood:   Lily: Kuya, look! The road is flooded! Can we just cross quickly? / Andrew: No. We don't know how deep it is. And that water is dirty.
 //   pedestrian:   Don't cross there. Take the higher road. It's longer, but it's dry.
 
 # day3_school
 bg: school
 Lily: We actually made it.
-Dani: Not our usual route, but yeah.
+Andrew: Not our usual route, but yeah.
 Lily: See? Sightseeing is fine sometimes.
-Dani: ...
+Andrew: ...
 -> day3_announcement
 
 # day3_school_late
 bg: school
-Dani: We're late. But we're dry and we're safe.
+Andrew: We're late. But we're dry and we're safe.
 Lily: The long way really was long.
 Teacher: I heard the lower roads are flooded. I'm glad you took the safe way.
 -> day3_announcement
@@ -61,14 +63,21 @@ Teacher: I heard the lower roads are flooded. I'm glad you took the safe way.
 # day3_announcement
 bg: school
 Teacher: Never walk or drive through floodwater. It can hide open drains, deep spots and debris.
-Dani: Good thing we didn't cross.
+Andrew: Good thing we didn't cross.
 
 # day3_evening
+bg: day3_later_that_evening
+card: Later that evening...
 bg: living_room_raining
 Mother: Lola's staying with us until the storm passes.
 Lola: Your mother insisted.
 Lily: Sleepover part two!
 Radio: Stronger winds are expected. Secure loose objects and stay alert for announcements.
 Mother: Stay away from trees, power lines, and anything that could fall.
+Mother: And take this. An umbrella won't last in that wind.
+Lily: A raincoat! Kuya, try it on. I bet you look like a big banana.
+Andrew: It's for the wind, not for your jokes.
+sound: shop_buy
+Narrator: New in your Go-Bag: Raincoat!
 Lily: I hope tomorrow isn't worse.
-Dani: We'll check the updates first.
+Andrew: We'll check the updates first.

@@ -3,18 +3,18 @@
 
 # day2_morning
 bg: bedroom_day2
-Dani: ...It's raining.
-Dani: Lily! Didn't you say you were bringing your umbrella?
+Andrew: ...It's raining.
+Andrew: Lily! Didn't you say you were bringing your umbrella?
 Lily: I have one! I just don't know where it is.
 Radio: Light to moderate rain this morning. Pedestrians, be careful on wet roads.
 Lily: Found it!
-Dani: Good. Now go take a bath.
+Andrew: Good. Now go take a bath.
 bg: kitchen
 Mother: Did you check the weather?
-Dani: Raining. Light, for now.
+Andrew: Raining. Light, for now.
 Mother: An umbrella helps, but a raincoat keeps your hands free. Pack what you have.
 Lily: Fine. But I'm not bringing three umbrellas.
-Dani: Who said anything about three umbrellas??
+Andrew: Who said anything about three umbrellas??
 prompt: Pack your Go-Bag.
 
 # day2_leave
@@ -22,32 +22,33 @@ bg: kitchen
 Mother: Your bags are missing a few things. I'll drop you off at the market on my way.
 Mother: Buy what you need there, then go straight to school. Here's some money.
 Lily: Shopping before school? Best day ever.
-Dani: It's not shopping, it's supplies.
+Andrew: It's not shopping, it's supplies.
 Lily: Supplies shopping.
 prompt: Get to school before 7:30.
 
 // ---- POP-UP LINES (see day1.txt for the events) ----
 
 # day2_map_start
-Dani: Okay. We've never walked to school from here before.
+Andrew: Okay. We've never walked to school from here before.
 Lily: Sightseeing!
-Dani: Just stay close.
+Andrew: Just stay close.
 
 # day2_map_store
 Store owner: Good morning! Main road's still passable, but some parts are slippery.
 
 # day2_map_sprint
 Lily: Didn't Mom just say be careful?
-Dani: I am being careful!
+Andrew: I am being careful!
 Lily: You're literally running!
 
 # day2_map_water
-Lily: Ew, my shoes!
-Dani: Go around the puddles next time.
+Lily: Kuya! Why did you walk us into a puddle? Are you TRYING to soak my socks?
+Andrew: Okay, okay. Around the puddles next time.
+Lily: You say that every time.
 
 # day2_map_jeepney
 Lily: At least we won't get soaked!
-Dani: That's the idea.
+Andrew: That's the idea.
 
 # day2_map_slip
 Lily: Kuya! Are you okay?!
@@ -61,17 +62,17 @@ Lily: Kuya! The roads are slippery, watch out!
 # day2_school
 bg: school
 Lily: At least we didn't get soaked.
-Dani: Thanks to Mom reminding us.
+Andrew: Thanks to Mom reminding us.
 Lily: Fine. You were both right.
-Dani: Hm? Can you say that again?
+Andrew: Hm? Can you say that again?
 Lily: No.
 -> day2_announcement
 
 # day2_school_late
 bg: school
-Dani: Late again...
+Andrew: Late again...
 Lily: The rain made it hard to walk!
-Dani: The rain, or the snacks?
+Andrew: The rain, or the snacks?
 Lily: ...The rain.
 -> day2_announcement
 
@@ -80,14 +81,22 @@ bg: school
 Teacher: Keep your things dry and don't run on wet floors. If the weather gets worse, follow school announcements.
 
 # day2_evening
+bg: day2_later_that_evening
+card: Later that evening...
 bg: living_room_day2
 Radio: Heavier rain is expected in the coming days. Stay alert near rivers and low-lying areas.
-Dani: We should know which roads might flood.
+Andrew: We should know which roads might flood.
 Mother: Right. Never assume a road is safe just because you've used it before.
 Mother: ...Low-lying areas. Lola's house is right by the river.
 Mother: Get your bags. We're going to help Lola move her things upstairs.
 Lily: Are we staying the night?
 Mother: Just in case, yes.
 Lily: Sleepover at Lola's!
-Dani: It's not a sleepover, it's--
+Andrew: It's not a sleepover, it's--
 Lily: Sleepover!
+bg: lola_living_room
+Lola: Apo, take this. The lights go out fast when it storms.
+Lily: A flashlight! Can I hold it?
+Andrew: No.
+sound: shop_buy
+Narrator: New in your Go-Bag: Flashlight!

@@ -307,8 +307,15 @@ public class ResultsScreen {
     private void drawStats() {
         if (summary) {
             // every day together
+            // of the days you made it to school, how many were before 7:30 (staying home / turning back on
+            // Day 5 isn't a school day, so it doesn't count). Never reached school this run: "-"
             int days = gameState.daysAtSchool, onTime = gameState.daysOnTime;
-            statRow(0, "ON TIME", onTime + " / " + days + " DAYS", onTime == days ? GREEN : onTime == 0 ? RED : ORANGE, false);
+            if (days == 0) {
+                statRow(0, "ON TIME TO CLASS", "-", TEXT, false);
+            } else {
+                String value = onTime + " OF " + days + (days == 1 ? " DAY" : " DAYS");
+                statRow(0, "ON TIME TO CLASS", value, onTime == days ? GREEN : onTime == 0 ? RED : ORANGE, false);
+            }
             statRow(1, "MONEY SPENT", String.valueOf(gameState.totalSpent), TEXT, true);
             int risks = gameState.allRisks.size();
             statRow(2, "RISKS TAKEN", String.valueOf(risks), risks == 0 ? GREEN : RED, false);

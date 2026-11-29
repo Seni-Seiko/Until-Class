@@ -84,6 +84,10 @@ public class StoryScript {
                 return parseChoice(value);
             case "goal":
                 return parseGoal(value);
+            case "card":
+                return StoryLine.card(value);
+            case "sound":
+                return StoryLine.sound(value);
             default:
                 return StoryLine.say(key, value);   // "Lily: Five more minutes..."
         }

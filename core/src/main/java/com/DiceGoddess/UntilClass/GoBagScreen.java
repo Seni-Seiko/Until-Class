@@ -236,10 +236,29 @@ public class GoBagScreen {
 
     // pack the item if it is not in the bag, unpack it if it is
     private boolean locked(Item item) {
-        return item.name.equals(ItemCatalog.RADIO) && !gameState.ownsRadio;
+        return lockedUntilLater(item) || (item.name.equals(ItemCatalog.RADIO) && !gameState.ownsRadio);
+    }
+
+    // not at home yet: it is given in a later day's evening scene (see ItemCatalog.unlockDay)
+    private boolean lockedUntilLater(Item item) {
+        return gameState.day < ItemCatalog.unlockDay(item.name);
+    }
+
+    // came home yesterday evening: today is the first day it can be packed (gets a NEW! tag)
+    private boolean newToday(Item item) {
+        return gameState.day > 1 && gameState.day == ItemCatalog.unlockDay(item.name);
+    }
+
+    private String lockedHint(Item item) {
+        return lockedUntilLater(item) ? "Not at home yet. Unlocks on Day " + ItemCatalog.unlockDay(item.name) + "." : RADIO_HINT;
     }
 
     private void toggle(Item item) {
+        if (lockedUntilLater(item)) {
+            message = item.name + " unlocks on Day " + ItemCatalog.unlockDay(item.name) + "!";
+            messageTimer = MESSAGE_TIME;
+            return;
+        }
         if (locked(item)) {
             message = "Buy a Radio at a store first!";
             messageTimer = MESSAGE_TIME;
@@ -460,6 +479,12 @@ public class GoBagScreen {
             else if (gameState.isPacked(ITEMS[i])) batch.setColor(1f, 1f, 1f, DIM_ALPHA);
             drawIcon(icons[i], gridX(i), gridY(i));
             batch.setColor(Color.WHITE);
+            if (newToday(ITEMS[i])) {   // NEW! in the slot's top-left corner, gently pulsing
+                float pulse = 0.5f + 0.5f * (float) Math.sin(stateTime * 5f);
+                smallFont.setColor(1f, 0.85f + 0.15f * pulse, 0.3f * pulse, 1f);
+                smallFont.draw(batch, "NEW!", gridX(i) + 2f, gridY(i) + slotSize() + 6f);
+                smallFont.setColor(Color.WHITE);
+            }
         }
     }
 
@@ -501,7 +526,7 @@ public class GoBagScreen {
         }
         y -= nameFont.getCapHeight() + 18f;
 
-        String description = locked(item) ? RADIO_HINT : item.description;   // where to get it
+        String description = locked(item) ? lockedHint(item) : item.description;   // where to get it / when
         layout.setText(descFont, description, locked(item) ? red : PAGE_TEXT, INFO_W, Align.left, true);   // Pixel Operator
         descFont.draw(batch, layout, INFO_X, y);
     }
