@@ -1,8 +1,47 @@
 # Until Class
 
-A [libGDX](https://libgdx.com/) project generated with [gdx-liftoff](https://github.com/libgdx/gdx-liftoff).
+## How to Run the Game
 
-This project was generated with a template including simple application launchers and an `ApplicationAdapter` extension that draws libGDX logo.
+### Option 1: Play the built game (no setup needed)
+
+1. Download `Until Class-winX64.zip`.
+2. Extract the zip.
+3. Double-click **`Until Class.exe`**.
+
+Java is bundled with the build, so you don't need to install it.
+
+### Option 2: Run from source
+
+Requirements: **Git** and **JDK 17**.
+
+```bash
+git clone https://github.com/Seni-Seiko/Until-Class.git
+cd Until-Class
+```
+
+Then, on Windows:
+
+```powershell
+.\gradlew lwjgl3:run
+```
+
+On macOS/Linux:
+
+```bash
+./gradlew lwjgl3:run
+```
+
+The first run takes a few minutes while Gradle downloads its dependencies.
+
+### Building the Windows .exe yourself
+
+```powershell
+.\gradlew lwjgl3:packageWinX64
+```
+
+This creates `lwjgl3/build/construo/dist/Until Class-winX64.zip`.
+
+A [libGDX](https://libgdx.com/) project generated with [gdx-liftoff](https://github.com/libgdx/gdx-liftoff).
 
 ## Platforms
 
