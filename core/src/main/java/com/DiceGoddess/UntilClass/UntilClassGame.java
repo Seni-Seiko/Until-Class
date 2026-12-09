@@ -378,10 +378,17 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float MAP_EXIT_SIZE = 44f, MAP_EXIT_INSET = 10f;   // its size, and gap from the map's corner
     private final GlyphLayout hintLayout = new GlyphLayout();
     private boolean radioHeard = false;                    // the Radio was used today: hazards show on the map
-    // the day the stores that sell a Radio are marked on the map (ring + radio picture, a reminder on the
-    // minimap's edge) with an optional "Buy a Radio" objective. Day 2: you start with 60, a Radio costs 60,
-    // and Day 3 is the first flood day, when the Radio pays off. 0 = never.
-    private static final int RADIO_STORE_DAY = 2;
+    // the days the stores that sell a Radio are marked on the map (ring + radio picture, a reminder on the
+    // minimap's edge) with an optional "Buy a Radio" objective, until one is bought. Day 2: you start with 60 and
+    // a Radio costs 60. Days 3-4: floods and fallen wires, when it pays off (money carries over, so it can be
+    // saved up). Not Day 5: that day is about staying home, not going shopping. Empty = never.
+    private static final int[] RADIO_STORE_DAYS = {2, 3, 4};
+    private static final int RADIO_PRICE = 60;   // same as in ShopCatalog (for the "buy" or "save up" banner)
+
+    private static boolean isRadioStoreDay(int d) {
+        for (int x : RADIO_STORE_DAYS) if (x == d) return true;
+        return false;
+    }
     private static final Color ITEM_GOOD = new Color(0.45f, 0.95f, 0.45f, 1f);
     private static final Color ITEM_BAD = new Color(1f, 0.4f, 0.35f, 1f);
     private InventoryHud inventory;
@@ -1984,11 +1991,12 @@ public class UntilClassGame extends ApplicationAdapter {
         }
     }
 
-    // Days 1-2: most players never find the Radio, so suggest walking and saving the fare for one
+    // Day 1 and the radio store days: most players never find the Radio, so point them to it (enough money: buy
+    // one, the stores are marked on the map; not enough: walk and save the fare for one)
     // (lines up after the banners already waiting). Not shown once they own a Radio.
-    // RADIO_STORE_DAY: mark the stores that sell a Radio, and add "Buy a Radio" (not if there's one at home)
+    // RADIO_STORE_DAYS: mark the stores that sell a Radio, and add "Buy a Radio" (not if there's one at home)
     private void startRadioStores() {
-        if (exploring || day != RADIO_STORE_DAY || gameState.ownsRadio) return;
+        if (exploring || !isRadioStoreDay(day) || gameState.ownsRadio) return;
         gps.highlightStoresSelling(ItemCatalog.RADIO, "ui/item_radio.png");
         if (gps.hasHighlight()) objectives.addOptionalTask("radio", "Buy a Radio (see map)", "radio");
     }
@@ -2001,9 +2009,9 @@ public class UntilClassGame extends ApplicationAdapter {
     }
 
     private void showRadioTip() {
-        if (exploring || day > 2 || gameState.ownsRadio) return;
+        if (exploring || gameState.ownsRadio || (day != 1 && !isRadioStoreDay(day))) return;
         float after = goalBannerTimer > 0f && !jeepneyNotice.isShowing() ? GOAL_BANNER_TIME : 0f;
-        if (day == RADIO_STORE_DAY && gps.hasHighlight()) {   // the radio stores are marked on the map today
+        if (gps.hasHighlight() && gameState.money >= RADIO_PRICE) {   // marked on the map today, and affordable
             jeepneyNotice.show("TIP: BUY A RADIO (60)", "LOOK FOR THE RADIO ICON ON YOUR MAP!",
                 "ui/item_radio.png", false, after);
             return;
@@ -3096,7 +3104,7 @@ public class UntilClassGame extends ApplicationAdapter {
                     showGoalBanner();                                  // "SCHOOL STARTS AT 7:30"
                     showJeepneyNotice();                               // Day 4: "NO JEEPNEYS TODAY" right after it
                     showDayWarning();                                  // Day 2-4: the hazard of the day, at the bottom
-                    if (day == 2) showRadioTip();                      // Day 2: walk and save up for a Radio (Day 1: when its clock starts)
+                    if (isRadioStoreDay(day)) showRadioTip();         // Days 2-4: buy / save up for a Radio (Day 1: when its clock starts)
                 }
                 break;
             case SCHOOL:                                              // results, then the evening
