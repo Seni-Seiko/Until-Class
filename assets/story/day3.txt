@@ -3,13 +3,13 @@
 # day3_morning
 bg: lola_living_room
 Andrew: That's a lot of rain.
-Lily: Kuya... is it still raining?
+Lily (worried): Kuya... is it still raining?
 Andrew: More than yesterday.
 Radio: Heavy rain this morning. Avoid flooded roads and monitor official announcements.
 Lola: You two be careful. These streets flood fast.
 Andrew: We've never walked to school from here...
 Lily: Sightseeing!
-Andrew: In THIS weather?
+Andrew (fed_up): In THIS weather?
 Mother: Check your Go-Bags. Don't assume everything is still there.
 Mother: And listen. Do not walk into floodwater. You can't tell how deep it is or what's underneath.
 Mother: If it gets dangerous, stop and find a safe place.
@@ -46,22 +46,22 @@ Andrew: Now you're seeing ALL of them.
 //   pedestrian:   Don't cross there. Take the higher road. It's longer, but it's dry.
 
 # day3_school
-bg: school
-Lily: We actually made it.
-Andrew: Not our usual route, but yeah.
+bg: school_hallway
+Lily (worried): We actually made it.
+Andrew (serious): Not our usual route, but yeah.
 Lily: See? Sightseeing is fine sometimes.
-Andrew: ...
+Andrew (quiet): ...
 -> day3_announcement
 
 # day3_school_late
-bg: school
+bg: school_hallway
 Andrew: We're late. But we're dry and we're safe.
 Lily: The long way really was long.
 Teacher: I heard the lower roads are flooded. I'm glad you took the safe way.
 -> day3_announcement
 
 # day3_announcement
-bg: school
+bg: school_hallway
 Teacher: Never walk or drive through floodwater. It can hide open drains, deep spots and debris.
 Andrew: Good thing we didn't cross.
 
@@ -73,11 +73,11 @@ Mother: Lola's staying with us until the storm passes.
 Lola: Your mother insisted.
 Lily: Sleepover part two!
 Radio: Stronger winds are expected. Secure loose objects and stay alert for announcements.
-Mother: Stay away from trees, power lines, and anything that could fall.
-Mother: And take this. An umbrella won't last in that wind.
+Mother (worried): Stay away from trees, power lines, and anything that could fall.
+Mother (worried): And take this. An umbrella won't last in that wind.
 Lily: A raincoat! Kuya, try it on. I bet you look like a big banana.
-Andrew: It's for the wind, not for your jokes.
+Andrew (serious): It's for the wind, not for your jokes.
 sound: shop_buy
 Narrator: New in your Go-Bag: Raincoat!
-Lily: I hope tomorrow isn't worse.
+Lily (worried): I hope tomorrow isn't worse.
 Andrew: We'll check the updates first.

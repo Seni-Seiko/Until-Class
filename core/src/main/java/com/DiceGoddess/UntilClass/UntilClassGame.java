@@ -368,7 +368,7 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float DARK_R = 0.08f, DARK_G = 0.11f, DARK_B = 0.2f;   // colour of the dark-weather layer
     private Texture flashlightGlow;                        // soft circle: see-through middle, dark edge (made in create)
     private final Vector3 flashlightPos = new Vector3();
-    // the hint row under the full map: [left click] Track Waypoint   [U] Go Back to Andrew
+    // the hint row above the full map: [left click] Track Waypoint   [U] Go Back to Andrew
     private static final float MAP_HINT_ICON_H = 32f;     // icons are drawn this tall (screen pixels)
     private static final float MAP_HINT_ICON_GAP = 10f;   // icon to its words
     private static final float MAP_HINT_PAIR_GAP = 48f;   // between the two hints
@@ -378,6 +378,17 @@ public class UntilClassGame extends ApplicationAdapter {
     private static final float MAP_EXIT_SIZE = 44f, MAP_EXIT_INSET = 10f;   // its size, and gap from the map's corner
     private final GlyphLayout hintLayout = new GlyphLayout();
     private boolean radioHeard = false;                    // the Radio was used today: hazards show on the map
+    // the days the stores that sell a Radio are marked on the map (ring + radio picture, a reminder on the
+    // minimap's edge) with an optional "Buy a Radio" objective, until one is bought. Day 2: you start with 60 and
+    // a Radio costs 60. Days 3-4: floods and fallen wires, when it pays off (money carries over, so it can be
+    // saved up). Not Day 5: that day is about staying home, not going shopping. Empty = never.
+    private static final int[] RADIO_STORE_DAYS = {2, 3, 4};
+    private static final int RADIO_PRICE = 60;   // same as in ShopCatalog (for the "buy" or "save up" banner)
+
+    private static boolean isRadioStoreDay(int d) {
+        for (int x : RADIO_STORE_DAYS) if (x == d) return true;
+        return false;
+    }
     private static final Color ITEM_GOOD = new Color(0.45f, 0.95f, 0.45f, 1f);
     private static final Color ITEM_BAD = new Color(1f, 0.4f, 0.35f, 1f);
     private InventoryHud inventory;
@@ -439,6 +450,8 @@ public class UntilClassGame extends ApplicationAdapter {
     private String objective = "";       // from "prompt:" (the bullet list below is what's drawn now)
     private ObjectiveList objectives;    // all of today's objectives as bullets on the left
     private float statusTop;             // where the status icons start (under the objective list), set each frame
+    // the free strip at the top middle, between the money (top left) and the clock (top right): the tips go there
+    private float hudLeftEdge = 0f, hudRightEdge = 0f;   // set each frame by drawMoney / drawClock
     private String goalPlace, goalScene; // from "goal:" (only "home" for now)
     private boolean goalArmed = false;
     private float homeX, homeY;
@@ -1235,6 +1248,24 @@ public class UntilClassGame extends ApplicationAdapter {
             return;
         }
 
+        // TESTING ONLY (debug mode, F3 first): F6 puts Andrew and Lily at school, so the arrival plays
+        // (on time / late from the clock as it is now), then the school scene and the rest of the day
+        if (debugMode && Gdx.input.isKeyJustPressed(Input.Keys.F6)) {
+            if (exploring || "home".equals(goalPlace) || arrivalTriggered || !schoolPositionLoaded) {
+                Gdx.app.log("Debug", "F6: no school to arrive at right now");
+            } else {
+                Gdx.app.log("Debug", "F6: jumping to school on Day " + day);
+                if (shopScreen.isOpen()) shopScreen.close();
+                jeepneyScreen.hide();
+                if (dialogueManager.isActive()) dialogueManager.closeDialogue();
+                showFullMap = false;
+                player.teleport(schoolX - 16f, schoolY - 16f);   // the school's middle is the middle of the body
+                lily.placeNextTo(player.getX(), player.getY());
+                checkSchoolArrival();
+                return;
+            }
+        }
+
         if (Gdx.input.isKeyJustPressed(Input.Keys.M)) {
             if (showFullMap) showFullMap = false;
             else openFullMap();
@@ -1263,6 +1294,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
         // the day's music while playing on the map (the full map has its own music instead)
         if (!showFullMap) sound.requestLoop(LoopSound.game(day));
+        checkRadioBought();
 
         if (showFullMap) {
             sound.requestLoop(LoopSound.MAP_MUSIC);   // map music while the full map is open (fades out when closed)
@@ -1715,7 +1747,10 @@ public class UntilClassGame extends ApplicationAdapter {
         itemUsedThisFrame = false;
         if (!showFullMap && !overlayOpen()) {
             float sw = Gdx.graphics.getWidth(), sh = Gdx.graphics.getHeight();
-            tutorial.draw(batch, shape, objectiveFont, sw, sh);
+            // no clock (exploring): the tips may go up to the minimap, or the screen edge
+            float right = !exploring ? hudRightEdge : showMinimap ? sw - MINIMAP_SIZE - MINIMAP_MARGIN - MINIMAP_FRAME : sw;
+            float left = Math.max(hudLeftEdge, objectives.getRight());   // clear of the money and the objective list
+            tutorial.draw(batch, shape, objectiveFont, sw, sh, left, right);
         }
 
         if (showFullMap) {
@@ -1874,6 +1909,10 @@ public class UntilClassGame extends ApplicationAdapter {
 
         batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
         batch.begin();
+        hintLayout.setText(clockFont, dayText);
+        float clockW = hintLayout.width;
+        hintLayout.setText(clockFont, timeText);
+        hudRightEdge = rightX - Math.max(clockW, hintLayout.width);   // the tips stay left of this
         // Align.right makes the text end at rightX (width 0 = no wrapping box)
         clockFont.draw(batch, dayText, rightX, topY, 0, Align.right, false);
         clockFont.draw(batch, timeText, rightX, topY - 28f, 0, Align.right, false);
@@ -1952,11 +1991,31 @@ public class UntilClassGame extends ApplicationAdapter {
         }
     }
 
-    // Days 1-2: most players never find the Radio, so suggest walking and saving the fare for one
+    // Day 1 and the radio store days: most players never find the Radio, so point them to it (enough money: buy
+    // one, the stores are marked on the map; not enough: walk and save the fare for one)
     // (lines up after the banners already waiting). Not shown once they own a Radio.
+    // RADIO_STORE_DAYS: mark the stores that sell a Radio, and add "Buy a Radio" (not if there's one at home)
+    private void startRadioStores() {
+        if (exploring || !isRadioStoreDay(day) || gameState.ownsRadio) return;
+        gps.highlightStoresSelling(ItemCatalog.RADIO, "ui/item_radio.png");
+        if (gps.hasHighlight()) objectives.addOptionalTask("radio", "Buy a Radio (see map)", "radio");
+    }
+
+    // a Radio was just bought: the stores aren't marked anymore and the objective is ticked off
+    private void checkRadioBought() {
+        if (!gps.hasHighlight() || !gameState.ownsRadio) return;
+        gps.clearHighlight();
+        objectives.event("radio");
+    }
+
     private void showRadioTip() {
-        if (exploring || day > 2 || gameState.ownsRadio) return;
+        if (exploring || gameState.ownsRadio || (day != 1 && !isRadioStoreDay(day))) return;
         float after = goalBannerTimer > 0f && !jeepneyNotice.isShowing() ? GOAL_BANNER_TIME : 0f;
+        if (gps.hasHighlight() && gameState.money >= RADIO_PRICE) {   // marked on the map today, and affordable
+            jeepneyNotice.show("TIP: BUY A RADIO (60)", "LOOK FOR THE RADIO ICON ON YOUR MAP!",
+                "ui/item_radio.png", false, after);
+            return;
+        }
         jeepneyNotice.show("TIP: SAVE 60 FOR A RADIO", "WALK, SKIP THE FARE. RADIOS SHOW FLOODS!",
             "ui/item_radio.png", false, after);
     }
@@ -2893,6 +2952,7 @@ public class UntilClassGame extends ApplicationAdapter {
         todaySolids.addAll(solids);
         todaySolids.addAll(hazards.getTodayWalls());          // fallen branches can't be walked through
         radioHeard = false;                                   // a new day needs new weather news
+        gps.clearHighlight();                                 // yesterday's marked stores
         resultsScreen.setBackground(null);                    // no picture from yesterday behind today's results
         hadRadio = !radioHeard;                               // forces updateGpsGrid() to run
         updateGpsGrid();
@@ -3033,6 +3093,7 @@ public class UntilClassGame extends ApplicationAdapter {
                     if (item.name.equals(ItemCatalog.FLASHLIGHT)) item.on = false;
                 }
                 objectives.startDay(day, classTimeText());            // today's bullet list on the left
+                startRadioStores();                                   // Day 2: radio stores on the map + optional objective
                 if (day == 1) {
                     startDay1Tutorial();                              // guided tutorial, clock held at 6:00 (banner when it starts)
                     if (day1Step == Day1Step.OFF) objectives.skipBefore("cars");   // map without stops: no snack / ride steps
@@ -3043,7 +3104,7 @@ public class UntilClassGame extends ApplicationAdapter {
                     showGoalBanner();                                  // "SCHOOL STARTS AT 7:30"
                     showJeepneyNotice();                               // Day 4: "NO JEEPNEYS TODAY" right after it
                     showDayWarning();                                  // Day 2-4: the hazard of the day, at the bottom
-                    if (day == 2) showRadioTip();                      // Day 2: walk and save up for a Radio (Day 1: when its clock starts)
+                    if (isRadioStoreDay(day)) showRadioTip();         // Days 2-4: buy / save up for a Radio (Day 1: when its clock starts)
                 }
                 break;
             case SCHOOL:                                              // results, then the evening
@@ -3210,6 +3271,7 @@ public class UntilClassGame extends ApplicationAdapter {
         float textY = staminaBar.getY() + staminaBar.getHeight() / 2f + objectiveFont.getCapHeight() / 2f;
         com.badlogic.gdx.graphics.g2d.GlyphLayout amountLayout = new com.badlogic.gdx.graphics.g2d.GlyphLayout(objectiveFont, amount);
         objectiveFont.draw(batch, amount, x + size + MONEY_TEXT_GAP, textY);
+        hudLeftEdge = x + size + MONEY_TEXT_GAP + amountLayout.width;   // the tips stay right of this
         batch.end();
     }
 
@@ -3640,10 +3702,10 @@ public class UntilClassGame extends ApplicationAdapter {
         gps.drawIconPicturesAndLabels(batch, clockFont, mapCamera, panelX, panelY, panelWidth, panelHeight, mapHover, 1f, true);
         Gdx.gl.glViewport(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
 
-        // how to use it, under the map: [left click] Track Waypoint   [wheel] Zoom   [U] Go Back to Andrew
+        // how to use it, above the map: [left click] Track Waypoint   [wheel] Zoom   [U] Go Back to Andrew
         batch.getProjectionMatrix().setToOrtho2D(0, 0, screenWidth, screenHeight);
         batch.begin();
-        drawMapHints(screenWidth, panelY / 2f);
+        drawMapHints(screenWidth, screenHeight - panelY / 2f);   // above the map
         // EXIT in the upper right of the map: darker under the mouse
         float exitShade = overMapExit(panelX, panelY, panelWidth, panelHeight) ? 0.7f : 1f;
         batch.setColor(exitShade, exitShade, exitShade, 1f);
@@ -3700,6 +3762,40 @@ public class UntilClassGame extends ApplicationAdapter {
             px - w / 2f, py - h / 2f,
             w / 2f, h / 2f, w, h, 1f, 1f, rotation,
             0, 0, tex.getWidth(), tex.getHeight(), false, false);
+        batch.end();
+    }
+
+    // Day 2: the closest Radio store is off the minimap: its radio picture sits on the minimap's edge, on the
+    // side the store is, pulsing gently (vx/vy/vw/vh = the minimap area; the GL viewport is already set to it)
+    private static final float REMINDER_SIZE = 26f;    // the picture, in screen pixels
+    private static final float REMINDER_INSET = 6f;    // gap from the minimap's edge
+    private void drawStoreReminder(float vx, float vy, float vw, float vh) {
+        Destination store = gps.nearestHighlighted(player.getCoreX(), player.getCoreY());
+        Texture badge = gps.getHighlightBadge();
+        if (store == null || badge == null) return;
+        Vector3 p = minimapCamera.project(new Vector3(store.getX(), store.getY(), 0f), vx, vy, vw, vh);
+        float px = p.x - vx, py = p.y - vy;
+        if (px >= 0f && px <= vw && py >= 0f && py <= vh) return;   // on the minimap: its own picture shows
+
+        // from the middle of the minimap toward the store, stopped just inside the edge
+        float cx = vw / 2f, cy = vh / 2f, dx = px - cx, dy = py - cy;
+        float half = REMINDER_SIZE / 2f + REMINDER_INSET;
+        float t = Math.min((cx - half) / Math.max(Math.abs(dx), 0.001f), (cy - half) / Math.max(Math.abs(dy), 0.001f));
+        float ex = cx + dx * t, ey = cy + dy * t;
+        float seconds = (System.currentTimeMillis() % 600000L) / 1000f;
+        float pulse = 0.5f + 0.5f * MathUtils.sin(seconds * 4f);
+
+        shape.setProjectionMatrix(shape.getProjectionMatrix().setToOrtho2D(0, 0, vw, vh));
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        shape.setColor(1f, 0.55f, 0.2f, 0.5f + 0.4f * pulse);           // orange glow, like the ring on the map
+        shape.circle(ex, ey, REMINDER_SIZE * (0.75f + 0.1f * pulse), 20);
+        shape.setColor(0f, 0f, 0f, 0.75f);
+        shape.circle(ex, ey, REMINDER_SIZE * 0.62f, 20);
+        shape.end();
+        float h = REMINDER_SIZE, w = h * badge.getWidth() / badge.getHeight();
+        batch.getProjectionMatrix().setToOrtho2D(0, 0, vw, vh);
+        batch.begin();
+        batch.draw(badge, ex - w / 2f, ey - h / 2f, w, h);
         batch.end();
     }
 
@@ -3764,6 +3860,7 @@ public class UntilClassGame extends ApplicationAdapter {
 
         gps.drawIconPicturesAndLabels(batch, clockFont, minimapCamera, x, y, width, height, null, 0.35f, false);   // (kept small on the minimap)
         drawPlayerIndicator(minimapCamera, x, y, width, height, 1f);
+        drawStoreReminder(x, y, width, height);
 
 
 

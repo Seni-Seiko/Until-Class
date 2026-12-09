@@ -3,18 +3,18 @@
 
 # day2_morning
 bg: bedroom_day2
-Andrew: ...It's raining.
+Andrew (serious): ...It's raining.
 Andrew: Lily! Didn't you say you were bringing your umbrella?
-Lily: I have one! I just don't know where it is.
+Lily (pajama_pout): I have one! I just don't know where it is.
 Radio: Light to moderate rain this morning. Pedestrians, be careful on wet roads.
-Lily: Found it!
-Andrew: Good. Now go take a bath.
+Lily (pajama_happy): Found it!
+Andrew (serious): Good. Now go take a bath.
 bg: kitchen
 Mother: Did you check the weather?
 Andrew: Raining. Light, for now.
 Mother: An umbrella helps, but a raincoat keeps your hands free. Pack what you have.
-Lily: Fine. But I'm not bringing three umbrellas.
-Andrew: Who said anything about three umbrellas??
+Lily (pout): Fine. But I'm not bringing three umbrellas.
+Andrew (shocked): Who said anything about three umbrellas??
 prompt: Pack your Go-Bag.
 
 # day2_leave
@@ -60,16 +60,16 @@ Lily: Kuya! The roads are slippery, watch out!
 // not built yet (needs buying): left market without buying: Lily: Kuya, Mom literally gave us money for this.
 
 # day2_school
-bg: school
+bg: school_hallway
 Lily: At least we didn't get soaked.
-Andrew: Thanks to Mom reminding us.
-Lily: Fine. You were both right.
-Andrew: Hm? Can you say that again?
-Lily: No.
+Andrew (serious): Thanks to Mom reminding us.
+Lily (pout): Fine. You were both right.
+Andrew (smirk): Hm? Can you say that again?
+Lily (pout): No.
 -> day2_announcement
 
 # day2_school_late
-bg: school
+bg: school_hallway
 Andrew: Late again...
 Lily: The rain made it hard to walk!
 Andrew: The rain, or the snacks?
@@ -77,7 +77,7 @@ Lily: ...The rain.
 -> day2_announcement
 
 # day2_announcement
-bg: school
+bg: school_hallway
 Teacher: Keep your things dry and don't run on wet floors. If the weather gets worse, follow school announcements.
 
 # day2_evening
@@ -85,18 +85,18 @@ bg: day2_later_that_evening
 card: Later that evening...
 bg: living_room_day2
 Radio: Heavier rain is expected in the coming days. Stay alert near rivers and low-lying areas.
-Andrew: We should know which roads might flood.
+Andrew (serious): We should know which roads might flood.
 Mother: Right. Never assume a road is safe just because you've used it before.
 Mother: ...Low-lying areas. Lola's house is right by the river.
 Mother: Get your bags. We're going to help Lola move her things upstairs.
 Lily: Are we staying the night?
 Mother: Just in case, yes.
 Lily: Sleepover at Lola's!
-Andrew: It's not a sleepover, it's--
+Andrew (serious): It's not a sleepover, it's--
 Lily: Sleepover!
 bg: lola_living_room
 Lola: Apo, take this. The lights go out fast when it storms.
 Lily: A flashlight! Can I hold it?
-Andrew: No.
+Andrew (serious): No.
 sound: shop_buy
 Narrator: New in your Go-Bag: Flashlight!
