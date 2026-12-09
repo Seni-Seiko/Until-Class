@@ -4,7 +4,7 @@
 
 ### Option 1: Play the built game (no setup needed)
 
-1. Download `Until Class-winX64.zip`.
+1. Download [Until-Class-winX64.zip](https://github.com/Seni-Seiko/Until-Class/releases/latest/download/Until-Class-winX64.zip).
 2. Extract the zip.
 3. Double-click **`Until Class.exe`**.
 
