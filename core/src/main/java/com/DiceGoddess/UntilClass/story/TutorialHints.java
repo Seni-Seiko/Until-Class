@@ -55,7 +55,8 @@ public class TutorialHints {
     private boolean withFollow = false;               // after the map tip: "Follow the arrows..." (Day 1 with a store)
     private boolean followed = false;                 // the game saw the player head toward the store
     private boolean talkingNow = false;               // pop-up lines are playing: no tip is drawn
-    private static final float BOX_Y = 164f;         // from the bottom of the screen (above the pop-up lines and inventory)
+    private static final float TOP_GAP = 140f;        // the tip hangs this far below the top of the screen (top middle)
+    private static final float SIDE_GAP = 24f;        // and keeps this far from the money (left) and the clock (right)
     private static final float TEXT_SCALE = 1.5f;     // the tips are this much bigger than the objective text, to be noticed
     private static final float SPACE = 10f;           // between words and the key picture
     private static final float IN_TEXT_KEY_H = 30f;   // keys written inside the words ("[F]")
@@ -270,7 +271,10 @@ public class TutorialHints {
         }
     }
 
-    public void draw(SpriteBatch batch, ShapeRenderer shape, BitmapFont font, float screenW, float screenH) {
+    // drawn at the top middle, between leftEdge (the money, top left) and rightEdge (the clock, top right).
+    // Centred on the screen; moved over if it would touch either side; made smaller if it is wider than the gap.
+    public void draw(SpriteBatch batch, ShapeRenderer shape, BitmapFont font, float screenW, float screenH,
+                     float leftEdge, float rightEdge) {
         if (step < 0 || step >= Hint.values().length || gapTimer > 0f || talkingNow) return;   // (not over dialogue)
         Hint hint = Hint.values()[step];
         Texture key = keys[step];
@@ -282,6 +286,9 @@ public class TutorialHints {
         Color color = new Color(Color.WHITE).lerp(PULSE_COLOR, pulse);
 
         float oldScaleX = font.getData().scaleX, oldScaleY = font.getData().scaleY;
+        float room = (rightEdge - SIDE_GAP) - (leftEdge + SIDE_GAP);
+        float fullW = contentWidth(font, hint, key, pop, oldScaleX, oldScaleY);
+        if (fullW > room && room > 0f) pop *= room / fullW * 0.97f;   // too wide for the gap: smaller (a little spare)
         font.getData().setScale(oldScaleX * pop, oldScaleY * pop);
 
         // width of: words + key + words (at the popped size)
@@ -295,7 +302,9 @@ public class TutorialHints {
         if (key != null && !hint.after.isEmpty()) contentW += space;
 
         float x = (screenW - contentW) / 2f;
-        float y = BOX_Y + bob;
+        x = Math.max(x, leftEdge + SIDE_GAP);                 // not over the money...
+        x = Math.min(x, rightEdge - SIDE_GAP - contentW);     // ...nor the clock
+        float y = screenH - TOP_GAP - keyH - BOB_HEIGHT + bob;   // its top never goes above TOP_GAP
 
         batch.getProjectionMatrix().set(new Matrix4().setToOrtho2D(0, 0, screenW, screenH));
         batch.begin();
@@ -316,6 +325,19 @@ public class TutorialHints {
 
         font.getData().setScale(oldScaleX, oldScaleY);   // the font is shared: put its size back
         font.setColor(Color.WHITE);
+    }
+
+    // how wide the tip is at this size (puts the font size back afterwards)
+    private float contentWidth(BitmapFont font, Hint hint, Texture key, float pop, float baseX, float baseY) {
+        font.getData().setScale(baseX * pop, baseY * pop);
+        float w = textWidth(font, hint.before) + KeyText.width(font, hint.after, IN_TEXT_KEY_H * pop);
+        if (key != null) {
+            w += key.getWidth() * (hint.keyHeight * pop / key.getHeight());
+            if (!hint.before.isEmpty()) w += SPACE * pop;
+            if (!hint.after.isEmpty()) w += SPACE * pop;
+        }
+        font.getData().setScale(baseX, baseY);
+        return w;
     }
 
     private float textWidth(BitmapFont font, String text) {

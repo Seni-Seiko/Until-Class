@@ -27,7 +27,7 @@ public enum LoopSound {
     DAY5_LOADING("audio/music/day5_loading_screen.mp3", 0.8f, false, true),
 
     // music while playing on the map, a different one each day (missing ones are skipped: no music that day)
-    DAY1_GAME(   "audio/music/day1_game_music.mp3",  0.5f,   true,   true),
+    DAY1_GAME(   "audio/music/day1music.mp3",        0.25f,  true,   true),   // half the other days' volume, so it stays in the background
     DAY2_GAME(   "audio/music/day2_game_music.mp3",  0.5f,   true,   true),
     DAY3_GAME(   "audio/music/day3_game_music.mp3",  0.5f,   true,   true),
     DAY4_GAME(   "audio/music/day4_game_music.mp3",  0.5f,   true,   true),

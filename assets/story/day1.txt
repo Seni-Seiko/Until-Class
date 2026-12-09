@@ -4,7 +4,14 @@
 //   # scene_name            starts a scene (the game looks for dayN_morning, dayN_leave,
 //                           dayN_school, dayN_school_late and dayN_evening by name)
 //   bg: kitchen             background picture: assets/story/kitchen.png (or .jpg)
-//   Lily: Hello!            a line of dialogue. Her picture: assets/story/lily.png
+//   Lily: Hello!            a line of dialogue. Her picture: assets/story/portraits/lily.png
+//   Lily (sleepy): Hello!   the same, with that face: assets/story/portraits/lily_sleepy.png
+//                           Faces: andrew_ talk, arms_crossed, serious, quiet, smirk, shocked, fed_up, happy
+//                                  lily_ upset, surprised, pout, worried  (school uniform)
+//                                  lily_ sleepy, drowsy, confused  (Day 1 pajamas), pajama_pout, pajama_happy (Day 2)
+//                                  andrew_ / lily_ raincoat, andrew_raincoat_annoyed, lily_raincoat_upset  (Day 4-5)
+//                                  mother_ worried, annoyed     lola_ serious
+//                           (no face = the usual picture. In the bedroom Lily stands left, Andrew right)
 //   Narrator: ...           text in the middle, no name, no picture (Radio: has no picture either)
 //   prompt: Get to school.  the objective shown during gameplay after this cutscene
 //   -> other_scene          play another scene next
@@ -19,31 +26,32 @@
 
 # day1_morning
 bg: bedroom
-Andrew: Lily, get up. It's getting late.
-Lily: Five more minutes...
-Andrew: You said that ten minutes ago.
-Lily: ...Then what's another five minutes?
-Andrew: Mom's gonna get mad if we're late again.
-Lily: Have you seen my notebook?
-Andrew: ...It's under your pillow. Why is it even there?
-Lily: ...Oh.
-Andrew: You're welcome.
-Lily: I didn't even say thank you??
+Andrew (talk): Lily, get up. It's getting late.
+Lily (sleepy): Five more minutes...
+Andrew (arms_crossed): You said that ten minutes ago.
+Lily (drowsy): ...Then what's another five minutes?
+Andrew (arms_crossed): Mom's gonna get mad if we're late again.
+Lily (drowsy): Have you seen my notebook?
+Andrew (talk): ...It's under your pillow. Why is it even there?
+Lily (drowsy): ...Oh.
+Andrew (arms_crossed): You're welcome.
+Lily (confused): I didn't even say thank you??
 bg: kitchen
 Mother: Good morning, you two. Sit, breakfast is ready.
 Mother: Did you pack your things, Lily?
 Lily: Aye aye, Mom!
-Andrew: Pfft. I wouldn't be so sure.
+Andrew (smirk): Pfft. I wouldn't be so sure.
+Lily (upset): Hey!
 Mother: Andrew. Just make sure you both have everything. And your water bottles.
 Mother: Check the weather before you leave too. It might rain this week.
-Lily: But it's sunny today?
+Lily (surprised): But it's sunny today?
 Mother: Weather can change fast. It's better to be prepared.
 Andrew: Then bring an umbrella, Lily.
-Lily: But I don't want to carry one.
-Andrew: You're impossible.
+Lily (pout): But I don't want to carry one.
+Andrew (fed_up): You're impossible.
 Mother: Be careful on the road. And Lily, don't wander off from your brother.
-Lily: Mooom! I'm not a little kid!
-Andrew: Could've fooled me.
+Lily (pout): Mooom! I'm not a little kid!
+Andrew (smirk): Could've fooled me.
 prompt: Get to school before 7:30.
 
 # day1_leave
@@ -53,7 +61,7 @@ Andrew: Yes, Mom.
 Lily: And snack money!
 Mother: Remember, class starts at 7:30. Don't be late!
 Mother: Take the jeepney if you're running late. The stop is just up the road.
-Andrew: Okay. Bye, Mom!
+Andrew (happy): Okay. Bye, Mom!
 
 // ---- POP-UP LINES during gameplay (the player keeps walking) ----
 // "# dayN_map_<event>" plays the first time <event> happens that day. Events:
@@ -120,22 +128,22 @@ Lily: We should've taken this earlier!
 Andrew: It costs money, you know.
 
 # day1_school
-bg: school
+bg: school_hallway
 Andrew: We made it.
 Lily: See? I told you we wouldn't be late!
-Andrew: We'd be earlier if someone didn't keep doing sidequests.
+Andrew (arms_crossed): We'd be earlier if someone didn't keep doing sidequests.
 Lily: But are we late? No!
 -> day1_announcement
 
 # day1_school_late
-bg: school
+bg: school_hallway
 Andrew: ...We're late.
-Lily: It was only one snack...
+Lily (pout): It was only one snack...
 Teacher: Find your seats quickly, please. And try to leave earlier tomorrow.
 -> day1_announcement
 
 # day1_announcement
-bg: school
+bg: school_hallway
 Teacher: Before we begin: the rainy season is coming. There are reports of a weather disturbance this week.
 Teacher: Listen to official announcements, prepare your supplies, and avoid dangerous areas.
 Teacher: Remember, your safety always comes first.

@@ -32,6 +32,9 @@ import java.util.Map;
 // Pictures it looks for (png or jpg):
 //   background "kitchen"  -> assets/story/kitchen.png
 //   speaker "Lily"        -> assets/story/portraits/lily.png, or assets/story/lily.png
+//   "Lily (sleepy): ..."  -> assets/story/portraits/lily_sleepy.png (her usual picture if that file is missing)
+// Pictures in story/portraits/ are drawn at one shared size (PORTRAIT_SCALE), uncropped, so a chest-up
+// picture of Lily and a waist-up one of Andrew keep their heads the same size. Others are fitted to CHARACTER_HEIGHT.
 // Anything missing is skipped: a grey screen for a background, just the name for a speaker.
 public class CutsceneScreen {
 
@@ -57,10 +60,16 @@ public class CutsceneScreen {
     private static final Color HINT_TEXT = Color.valueOf("8F8D80");    // grey: "What should we do?", the continue hint
     private static final Color PICKED = Color.valueOf("B85C52");       // the choice under the cursor
 
-    private static final float CHARACTER_HEIGHT = 380f;     // every character is drawn this tall (any picture size works)
+    private static final float CHARACTER_HEIGHT = 380f;     // older character pictures are drawn this tall (any size works)
+    private static final float PORTRAIT_SCALE = 1.4f;       // story/portraits/ pictures: 256x350 Andrew is drawn 358x490
     private static final float CHARACTER_EDGE = 130f;       // gap from the screen side
     private static final float CHARACTER_Y = BOX_Y + BOX_H - 6f; // feet just on top of the box
     private static final float NOT_TALKING = 0.55f;         // the one not talking is darker
+    private static final float SHADE_TIME = 0.2f;           // seconds to go darker / lighter when the speaker changes
+    private static final float SWAP_TIME = 0.18f;           // seconds a new face / person fades in over the old one
+    // which way each character looks in their picture. Everyone not listed looks left (Andrew, Mother...).
+    // They are mirrored when needed so the two on screen always face each other.
+    private static final String[] FACES_RIGHT = {"lily"};
 
     private static final int FONT_SIZE = 32;        // PixelOperator, hints and small text
     private static final int LINE_FONT_SIZE = 30;   // VL Gothic Regular, the dialogue lines in the box
@@ -88,6 +97,7 @@ public class CutsceneScreen {
     // --------------------------------------------------
 
     private static final String PLAYER_NAME = "andrew";     // stands on the left; everyone else on the right
+    private static final String BEDROOM_LEFT = "lily";      // in the bedroom ("bg: bedroom...") Lily is on the left, Andrew on the right
     private static final float RADIO_FADE_TIME = 0.8f;   // seconds the radio sound takes to fade once someone else talks
     private static final String[] NO_PICTURE = {"narrator", "radio"};
 
@@ -109,6 +119,7 @@ public class CutsceneScreen {
 
     private final Map<String, Texture> pictures = new HashMap<>();   // null value = looked for it, not there
     private final Map<String, TextureRegion> characters = new HashMap<>();  // cropped to the visible part
+    private final Map<String, Boolean> portraitScale = new HashMap<>();     // true: from story/portraits/, drawn at PORTRAIT_SCALE
 
     // what is playing
     private List<StoryLine> lines;
@@ -119,7 +130,31 @@ public class CutsceneScreen {
     private Texture background;
     private String backgroundName = "";
     private float fadeTimer;
-    private String leftCharacter, rightCharacter;   // picture names of who is standing there
+    // one side of the screen: who stands there, and the picture they had before (fading out)
+    private static final class Slot {
+        final boolean isLeft;
+        String pic, who;           // picture name ("lily_sleepy") and who it is ("lily")
+        String oldPic, oldWho;     // the picture before it, fading out on top of the new one
+        float swap = 1f;           // 0 -> 1 while the old picture fades out
+        float shade = 1f;          // eases toward 1 (talking) or NOT_TALKING
+        Slot(boolean isLeft) { this.isLeft = isLeft; }
+
+        void set(String newPic, String newWho) {
+            if (newPic.equals(pic)) return;
+            oldPic = pic;          // null the first time: they just appear
+            oldWho = who;
+            pic = newPic;
+            who = newWho;
+            swap = oldPic == null ? 1f : 0f;
+        }
+
+        void clear() {
+            pic = who = oldPic = oldWho = null;
+            swap = 1f;
+            shade = 1f;
+        }
+    }
+    private final Slot left = new Slot(true), right = new Slot(false);
 
     private StoryLine saying;      // the line in the box right now
     private float typed;           // how many letters of it are showing
@@ -178,8 +213,7 @@ public class CutsceneScreen {
         saying = null;
         card = null;
         radioOn = false;
-        leftCharacter = null;
-        rightCharacter = null;
+        clearCharacters();
         inputDelay = INPUT_DELAY;
         finished = false;
         startScene(sceneName);
@@ -317,8 +351,13 @@ public class CutsceneScreen {
 
         String who = pictureName(line.getSpeaker());
         if (character(who) == null) return;   // Radio, Narrator, or no art yet: nobody changes
-        if (who.equals(PLAYER_NAME)) leftCharacter = who;
-        else rightCharacter = who;
+        String pic = who;
+        if (line.getFace() != null) {
+            String withFace = who + "_" + line.getFace();
+            if (character(withFace) != null) pic = withFace;   // no picture for that face yet: the usual one
+        }
+        String leftOne = backgroundName.startsWith("bedroom") ? BEDROOM_LEFT : PLAYER_NAME;
+        (who.equals(leftOne) ? left : right).set(pic, who);
     }
 
     // the speaker's talking sound: Andrew, Lily, or everyone else (Mother, Lola...); Narrator and Radio are quiet
@@ -380,8 +419,12 @@ public class CutsceneScreen {
         backgroundName = name;
         background = picture(name);
         fadeTimer = FADE_TIME;
-        leftCharacter = null;    // new place: characters appear again as they talk
-        rightCharacter = null;
+        clearCharacters();       // new place: characters appear again as they talk
+    }
+
+    private void clearCharacters() {
+        left.clear();
+        right.clear();
     }
 
     private boolean nextPressed() {
@@ -461,8 +504,8 @@ public class CutsceneScreen {
         batch.begin();
         drawBackground();
         String talking = saying != null ? pictureName(saying.getSpeaker()) : null;
-        drawCharacter(leftCharacter, CHARACTER_EDGE, talking);
-        drawCharacter(rightCharacter, SCREEN_W - CHARACTER_EDGE - characterWidth(rightCharacter), talking);
+        drawSlot(left, talking);
+        drawSlot(right, talking);
         batch.end();
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
@@ -525,16 +568,42 @@ public class CutsceneScreen {
 
     private float characterWidth(String name) {
         TextureRegion r = name == null ? null : character(name);
-        return r == null ? 0f : r.getRegionWidth() * CHARACTER_HEIGHT / r.getRegionHeight();
+        return r == null ? 0f : r.getRegionWidth() * characterHeight(name) / r.getRegionHeight();
     }
 
-    private void drawCharacter(String name, float x, String talking) {
-        if (name == null) return;
+    private float characterHeight(String name) {
+        TextureRegion r = character(name);
+        if (r == null) return 0f;
+        return Boolean.TRUE.equals(portraitScale.get(name)) ? r.getRegionHeight() * PORTRAIT_SCALE : CHARACTER_HEIGHT;
+    }
+
+    // one side: the picture, and the one before it fading out on top (expression or person changed)
+    private void drawSlot(Slot slot, String talking) {
+        if (slot.pic == null) return;
+        float delta = Gdx.graphics.getDeltaTime();
+        slot.swap = Math.min(1f, slot.swap + delta / SWAP_TIME);
+        float target = talking == null || slot.who.equals(talking) ? 1f : NOT_TALKING;
+        float step = delta / SHADE_TIME * (1f - NOT_TALKING);   // dims / lights up gradually
+        slot.shade = slot.shade < target ? Math.min(target, slot.shade + step) : Math.max(target, slot.shade - step);
+
+        drawCharacter(slot.pic, slot.who, slot.isLeft, slot.shade, 1f);
+        if (slot.swap < 1f && slot.oldPic != null) {
+            float t = slot.swap * slot.swap * (3f - 2f * slot.swap);   // smoothstep: eases in and out
+            drawCharacter(slot.oldPic, slot.oldWho, slot.isLeft, slot.shade, 1f - t);
+        }
+    }
+
+    // drawn on its side of the screen, turned to face the middle (toward whoever they're talking to)
+    private void drawCharacter(String name, String who, boolean onLeft, float shade, float alpha) {
         TextureRegion r = character(name);
         if (r == null) return;
-        float shade = name.equals(talking) || talking == null ? 1f : NOT_TALKING;
-        batch.setColor(shade, shade, shade, 1f);
-        batch.draw(r, x, CHARACTER_Y, characterWidth(name), CHARACTER_HEIGHT);
+        float w = characterWidth(name), h = characterHeight(name);
+        float x = onLeft ? CHARACTER_EDGE : SCREEN_W - CHARACTER_EDGE - w;
+        boolean facesRight = java.util.Arrays.asList(FACES_RIGHT).contains(who);
+        boolean flip = onLeft != facesRight;   // on the left it should look right, on the right look left
+        batch.setColor(shade, shade, shade, alpha);
+        if (flip) batch.draw(r, x + w, CHARACTER_Y, -w, h);   // negative width: mirrored
+        else batch.draw(r, x, CHARACTER_Y, w, h);
         batch.setColor(Color.WHITE);
     }
 
@@ -713,7 +782,9 @@ public class CutsceneScreen {
             Texture t = new Texture(pixels);
             t.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
             pixels.dispose();
-            region = maxX < 0
+            boolean portrait = file.path().contains("portraits/");
+            portraitScale.put(name, portrait);
+            region = maxX < 0 || portrait   // portraits: the whole picture, so every face keeps its place
                 ? new TextureRegion(t)                                            // all see-through: use as is
                 : new TextureRegion(t, minX, minY, maxX - minX + 1, maxY - minY + 1);
         } else {

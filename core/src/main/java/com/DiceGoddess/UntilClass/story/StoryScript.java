@@ -89,8 +89,18 @@ public class StoryScript {
             case "sound":
                 return StoryLine.sound(value);
             default:
-                return StoryLine.say(key, value);   // "Lily: Five more minutes..."
+                return parseSay(key, value);   // "Lily: Five more minutes..." or "Lily (sleepy): ..."
         }
+    }
+
+    // "Lily (sleepy)" -> speaker "Lily", face "sleepy"; "Lily" -> no face
+    private StoryLine parseSay(String key, String text) {
+        int open = key.indexOf('(');
+        if (open > 0 && key.endsWith(")")) {
+            String face = key.substring(open + 1, key.length() - 1).trim().toLowerCase().replace(' ', '_');
+            return StoryLine.say(key.substring(0, open).trim(), face.isEmpty() ? null : face, text);
+        }
+        return StoryLine.say(key, text);
     }
 
     // "Stay home -> day5_stay | Go -> day5_go"

@@ -3,6 +3,7 @@ package com.DiceGoddess.UntilClass.story;
 // One line of a story file (assets/story/dayN.txt), already understood.
 //   bg: kitchen                 -> BACKGROUND (text = "kitchen")
 //   Lily: Five more minutes...  -> SAY        (speaker = "Lily", text = the words)
+//   Lily (sleepy): Five more... -> SAY        (same, face = "sleepy": picture story/portraits/lily_sleepy.png)
 //   prompt: Get to school.      -> PROMPT     (text = the objective shown during gameplay)
 //   choice: A -> x | B -> y     -> CHOICE     (options = {"A","B"}, targets = {"x","y"})
 //   -> day1_announcement        -> JUMP       (target = the scene to play next)
@@ -20,6 +21,7 @@ public class StoryLine {
     private final String target;
     private final String[] options;
     private final String[] targets;
+    private String face;   // SAY only: "sleepy" in "Lily (sleepy): ...", or null
 
     private StoryLine(Type type, String speaker, String text, String target, String[] options, String[] targets) {
         this.type = type;
@@ -36,6 +38,13 @@ public class StoryLine {
 
     public static StoryLine say(String speaker, String text) {
         return new StoryLine(Type.SAY, speaker, text, null, null, null);
+    }
+
+    // "Lily (sleepy): ..." : the same line, drawn with that face
+    public static StoryLine say(String speaker, String face, String text) {
+        StoryLine line = say(speaker, text);
+        line.face = face;
+        return line;
     }
 
     public static StoryLine prompt(String text) {
@@ -72,6 +81,11 @@ public class StoryLine {
 
     public String getSpeaker() {
         return speaker;
+    }
+
+    // null: the speaker's usual picture
+    public String getFace() {
+        return face;
     }
 
     public String getText() {

@@ -10,6 +10,7 @@ public class Destination {
     private final String name;
     private final String type;
     private final float x, y;   // game units (already 2x like the map)
+    private String shopId = "";   // stores: the shop_id from Tiled ("sari_11"), else ""
 
     public Destination(int id, String name, String type, float x, float y) {
         this.id = id;
@@ -17,6 +18,15 @@ public class Destination {
         this.type = type;
         this.x = x;
         this.y = y;
+    }
+
+    // stores: which shop this is (ShopCatalog id), "" for other places
+    public String getShopId() {
+        return shopId;
+    }
+
+    void setShopId(String shopId) {
+        this.shopId = shopId == null ? "" : shopId.trim();
     }
 
     public int getId() {

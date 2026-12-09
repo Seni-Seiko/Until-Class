@@ -74,6 +74,7 @@ public final class ObjectiveList {
     private final TextureRegion pixelRegion;
     private final Texture fade;   // white, opaque on the left -> clear on the right (tinted black when drawn)
     private final GlyphLayout layout = new GlyphLayout();
+    private float lastRight = 0f;   // see getRight()
 
     public ObjectiveList() {
         FreeTypeFontGenerator.FreeTypeFontParameter p = new FreeTypeFontGenerator.FreeTypeFontParameter();
@@ -210,6 +211,22 @@ public final class ObjectiveList {
         }
     }
 
+    // adds an optional task (never the current one), just above the first "avoid" line / school, e.g.
+    // "Buy a Radio (see map)". Ticked off by any of the doneOn events.
+    public void addOptionalTask(String id, String text, String... doneOn) {
+        Item item = new Item(id, Kind.TASK, text, null, doneOn, NONE);
+        item.optional = true;
+        int at = items.size();
+        for (int i = 0; i < items.size(); i++) {
+            Item other = items.get(i);
+            if (other.kind == Kind.AVOID || other.id.equals("school")) {
+                at = i;
+                break;
+            }
+        }
+        items.add(at, item);
+    }
+
     // the tasks before this one were passed by (Day 1: left the store without buying): greyed out, not done
     public void skipBefore(String id) {
         for (Item item : items) {
@@ -224,6 +241,11 @@ public final class ObjectiveList {
         for (Item item : items) {
             if (item.kind == Kind.AVOID && item.state == State.OPEN) item.state = State.DONE;
         }
+    }
+
+    // right edge of the list's dark band as last drawn (0 if there is no list), so the tips stay clear of it
+    public float getRight() {
+        return items.isEmpty() ? 0f : lastRight;
     }
 
     public boolean isEmpty() {
@@ -307,6 +329,7 @@ public final class ObjectiveList {
         float left = x - BACK_PAD, bottom = top - height - BACK_PAD;
         float h = height + BACK_PAD * 2f;
         float solid = widest + BACK_PAD * 2f;
+        lastRight = left + solid;
         batch.setColor(0f, 0f, 0f, BACK_ALPHA);
         batch.draw(pixel, left, bottom, solid, h);
         batch.draw(fade, left + solid, bottom, BACK_FADE, h);

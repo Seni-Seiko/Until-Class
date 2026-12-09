@@ -2,6 +2,7 @@ package com.DiceGoddess.UntilClass.navigation;
 
 import com.DiceGoddess.UntilClass.shop.Shop;
 import com.DiceGoddess.UntilClass.shop.ShopCatalog;
+import com.DiceGoddess.UntilClass.shop.ShopItem;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
@@ -20,8 +21,10 @@ import com.badlogic.gdx.math.Vector3;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 // GPS: the places from the Tiled "destinations" layer, and the cyan route to the one you picked.
 // Click a place on the full map to track it, click it again to stop. The route follows you as you
@@ -112,8 +115,10 @@ public class GpsRoute {
             if (name.isEmpty()) name = TYPE_NAMES.getOrDefault(type, "Place");
             Object idProp = p.get("id");
             int id = idProp instanceof Number ? ((Number) idProp).intValue() : -1;   // the object ID in Tiled
-            destinations.add(new Destination(id, name, type,
-                p.get("x", Float.class) * scale, p.get("y", Float.class) * scale));
+            Destination place = new Destination(id, name, type,
+                p.get("x", Float.class) * scale, p.get("y", Float.class) * scale);
+            place.setShopId(text(p.get("shop_id")));
+            destinations.add(place);
         }
         for (String type : TYPE_COLORS.keySet()) {
             String path = MARKER_PICTURES.getOrDefault(type, "ui/map_" + type + ".png");
@@ -139,6 +144,60 @@ public class GpsRoute {
             start = ch == ' ';
         }
         return out.toString();
+    }
+
+    // ---- highlighted stores (Day 2: the ones that sell a Radio) ----
+    // a pulsing ring round each one, and the item's picture bobbing above it, on the full map and the minimap
+
+    private static final Color HIGHLIGHT = new Color(1f, 0.55f, 0.2f, 1f);   // orange ring
+    private static final float BADGE_PX = 30f;          // the item picture above the store (full map; minimap smaller)
+    private static final float BADGE_MIN_SCALE = 0.6f;  // ...but never smaller than this part of it, so it's seen
+    private final Set<Destination> highlighted = new HashSet<>();
+    private Texture badge;                              // the item's picture, or null
+
+    // highlight every store on the map that sells this item (a name from ItemCatalog), with this picture
+    public void highlightStoresSelling(String itemName, String picture) {
+        clearHighlight();
+        for (Destination d : destinations) {
+            Shop shop = d.getShopId().isEmpty() ? null : ShopCatalog.get(d.getShopId());
+            if (shop == null) continue;
+            for (ShopItem item : shop.items) {
+                if (item.name.equals(itemName)) highlighted.add(d);
+            }
+        }
+        if (!highlighted.isEmpty() && Gdx.files.internal(picture).exists()) {
+            badge = new Texture(picture);
+            badge.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        }
+        Gdx.app.log("GPS", highlighted.size() + " stores sell " + itemName);
+    }
+
+    public void clearHighlight() {
+        highlighted.clear();
+        if (badge != null) badge.dispose();
+        badge = null;
+    }
+
+    public boolean hasHighlight() {
+        return !highlighted.isEmpty();
+    }
+
+    // the highlighted store closest to (x, y), or null
+    public Destination nearestHighlighted(float x, float y) {
+        Destination best = null;
+        float bestDist = Float.MAX_VALUE;
+        for (Destination d : highlighted) {
+            float dist = Vector2.dst2(x, y, d.getX(), d.getY());
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = d;
+            }
+        }
+        return best;
+    }
+
+    public Texture getHighlightBadge() {
+        return badge;
     }
 
     // ---- tracking ----
@@ -299,6 +358,12 @@ public class GpsRoute {
         shape.begin(ShapeRenderer.ShapeType.Filled);
         for (Destination d : destinations) {
             float r = ICON_PX * unitsPerPixel * (d == hover ? 1.3f : 1f);
+            if (highlighted.contains(d)) {
+                // orange ring that grows and fades, again and again (like the school pin's ripple)
+                float phase = (time % RIPPLE_TIME) / RIPPLE_TIME;
+                shape.setColor(HIGHLIGHT.r, HIGHLIGHT.g, HIGHLIGHT.b, 0.7f * (1f - phase));
+                shape.circle(d.getX(), d.getY(), ICON_PX * unitsPerPixel * (1.2f + 2.4f * phase), 24);
+            }
             if (d == tracked) {
                 // pulsing cyan ring around the tracked place
                 float pulse = 1.6f + 0.4f * (float) Math.sin(time * 5f);
@@ -352,6 +417,17 @@ public class GpsRoute {
                 batch.draw(icon, p.x - vx - size / 2f, p.y - vy - size / 2f, size, size);
             }
         }
+        // highlighted stores: the item's picture bobbing just above the store
+        if (badge != null) {
+            float s = Math.max(scale, BADGE_MIN_SCALE);
+            float h = BADGE_PX * s;
+            float w = h * badge.getWidth() / badge.getHeight();
+            float bob = BOB_PX * s * Math.abs((float) Math.sin(time * BOB_SPEED));
+            for (Destination d : highlighted) {
+                cam.project(p.set(d.getX(), d.getY(), 0), vx, vy, vw, vh);
+                batch.draw(badge, p.x - vx - w / 2f, p.y - vy + ICON_PX * scale + bob, w, h);
+            }
+        }
         if (!labels) {
             batch.end();
             return;
@@ -391,5 +467,6 @@ public class GpsRoute {
 
     public void dispose() {
         for (Texture t : icons.values()) t.dispose();
+        clearHighlight();
     }
 }
